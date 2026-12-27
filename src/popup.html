@@ -148,7 +148,7 @@
             <button type="button" class="btn btn-sm btn-secondary" id="scanPageJdBtn">
               Scan Page JD
             </button>
-            <button type="button" class="btn btn-sm btn-secondary" id="toggleResumeParserBtn">
+            <button type="button" class="btn btn-sm btn-secondary hidden" id="toggleResumeParserBtn" disabled aria-hidden="true">
               Resume → Profile
             </button>
           </div>
@@ -176,7 +176,7 @@
               <button type="button" class="btn btn-sm btn-primary" id="parseResumeBtn">
                 Parse &amp; Fill Empty Fields
               </button>
-              <button type="button" class="btn btn-sm btn-secondary" id="uploadResumeBtn">
+              <button type="button" class="btn btn-sm btn-secondary hidden" id="uploadResumeBtn" disabled aria-hidden="true">
                 Upload .pdf / .docx / .txt
               </button>
             </div>
@@ -227,7 +227,7 @@
           Save your details once and copy them into any job form in one click.
         </p>
         <div class="empty-actions" id="emptyActions">
-          <button type="button" class="btn btn-primary" id="emptyUploadResumeBtn">Upload Resume</button>
+          <button type="button" class="btn btn-primary hidden" id="emptyUploadResumeBtn" disabled aria-hidden="true">Upload Resume</button>
           <button type="button" class="btn btn-secondary" id="emptyGoEditBtn">Add Manually</button>
           <button type="button" class="btn btn-secondary" id="emptyImportBtn">Import JSON / CSV</button>
           <button type="button" class="btn btn-secondary" id="emptyLoadSampleBtn">Load Sample</button>
@@ -599,7 +599,7 @@
             Download an empty JSON or Excel/CSV template, or encrypt your backup with AES-256-GCM before saving to the cloud.
           </p>
           <div class="backup-actions">
-            <button type="button" class="btn btn-secondary" id="backupUploadResumeBtn">Upload Resume (.pdf / .docx / .txt)</button>
+            <button type="button" class="btn btn-secondary hidden" id="backupUploadResumeBtn" disabled aria-hidden="true">Upload Resume (.pdf / .docx / .txt)</button>
             <button type="button" class="btn btn-secondary" id="templateJsonBtn">Empty JSON Template</button>
             <button type="button" class="btn btn-secondary" id="templateCsvBtn">Empty Excel / CSV Template</button>
           </div>
