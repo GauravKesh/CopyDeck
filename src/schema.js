@@ -1460,6 +1460,45 @@
     return entries;
   }
 
+  const SYNONYM_MAP = {
+    phone: ['mobile', 'tel', 'contact'],
+    cell: ['mobile', 'phone'],
+    mobile: ['phone', 'tel'],
+    mail: ['email'],
+    grad: ['graduation', 'college', 'university'],
+    gpa: ['cgpa', 'score', 'percentage'],
+    marks: ['score', 'cgpa', 'percentage', 'subjects'],
+    score: ['cgpa', 'percentage', 'marks'],
+    coding: ['languages', 'skills', 'programming'],
+    tech: ['skills', 'stack', 'technologies'],
+    stack: ['skills', 'technologies', 'tech'],
+    work: ['experience', 'company', 'employer'],
+    job: ['experience', 'role', 'company'],
+    employer: ['company', 'experience'],
+    uni: ['university', 'college'],
+    college: ['university'],
+    cert: ['certification', 'certifications', 'certificate'],
+    certs: ['certifications', 'certificate'],
+    oss: ['open source', 'github', 'pr'],
+    repo: ['repository', 'github', 'open source', 'projects'],
+    cover: ['why join', 'motivation'],
+    motivation: ['why join'],
+    bio: ['strengths', 'about'],
+    about: ['strengths', 'bio'],
+    pin: ['postal', 'zip'],
+    zip: ['postal', 'pin'],
+    birth: ['dob', 'birthday'],
+    birthday: ['dob', 'birth'],
+    salutation: ['title']
+  };
+
+  function tokenMatchesText(token, textLower) {
+    if (textLower.includes(token)) return true;
+    const alts = SYNONYM_MAP[token];
+    if (!alts) return false;
+    return alts.some((syn) => textLower.includes(syn));
+  }
+
   function filterIndexEntries(entries, query, category) {
     const q = str(query).trim().toLowerCase();
     const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
@@ -1471,7 +1510,7 @@
       if (tokens.length === 0) return true;
 
       const haystack = `${entry.label} ${entry.value} ${entry.keywords}`.toLowerCase();
-      return tokens.every((tok) => haystack.includes(tok));
+      return tokens.every((tok) => tokenMatchesText(tok, haystack));
     });
   }
 
@@ -1605,6 +1644,7 @@
     formatDateByPreference,
     dedupeSkillsList,
     buildUniversalIndex,
+    tokenMatchesText,
     filterIndexEntries
   };
 });

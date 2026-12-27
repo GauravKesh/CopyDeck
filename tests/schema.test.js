@@ -491,3 +491,62 @@ test('Autofill matches form fields accurately and ignores password/hidden inputs
   assert.equal(Autofill.matchFieldRule({ type: 'password', name: 'email' }, values), null);
   assert.equal(Autofill.matchFieldRule({ type: 'hidden', name: 'first_name' }, values), null);
 });
+
+test('smart synonym search matches common user terms', () => {
+  const sample = Core.createSampleProfile();
+  const entries = Core.buildUniversalIndex(sample);
+
+  const gradMatches = Core.filterIndexEntries(entries, 'grad marks', 'all');
+  assert.ok(gradMatches.some((e) => e.id === 'education.college'));
+
+  const cellMatches = Core.filterIndexEntries(entries, 'cell', 'all');
+  assert.ok(cellMatches.some((e) => e.id === 'personal.card'));
+
+  const coverMatches = Core.filterIndexEntries(entries, 'cover', 'all');
+  assert.ok(coverMatches.some((e) => e.id === 'prompts.card'));
+});
+
+test('AI helpers build context pack, analyze job descriptions, and parse resume text safely', () => {
+  const AI = require('../src/ai_helpers.js');
+  const sample = Core.createSampleProfile();
+
+  const pack = AI.buildAiContextPack(sample, { company: 'Stripe', role: 'Backend Engineer' });
+  assert.ok(pack.includes('Use ONLY the verified facts'));
+  assert.ok(pack.includes('Company: Stripe'));
+  assert.ok(pack.includes('Acme Cloud Systems'));
+  assert.ok(pack.includes('Shortify Enterprise'));
+
+  const jd = 'Looking for a Backend Engineer with TypeScript, Go, PostgreSQL, Docker, and Rust or Terraform.';
+  const analysis = AI.analyzeJobDescription(jd, sample);
+  assert.ok(analysis.matched.includes('TypeScript'));
+  assert.ok(analysis.matched.includes('Go'));
+  assert.ok(analysis.matched.includes('PostgreSQL'));
+  assert.ok(analysis.missing.includes('Rust'));
+  assert.ok(analysis.missing.includes('Terraform'));
+  assert.ok(analysis.matchPercent > 0 && analysis.matchPercent < 100);
+
+  const rawResume = [
+    'Riya Sen',
+    'riya.sen@example.com | +91 99887 76655',
+    'https://linkedin.com/in/riyasen https://github.com/riyasen',
+    'Skills: Python, FastAPI, PostgreSQL, Docker',
+    'B.Tech CSE CGPA: 9.1',
+    '10th CBSE 96.2%'
+  ].join('\n');
+
+  const parsed = AI.parseResumeTextToProfile(rawResume);
+  assert.equal(parsed.personal.firstName, 'Riya');
+  assert.equal(parsed.personal.lastName, 'Sen');
+  assert.equal(parsed.personal.email, 'riya.sen@example.com');
+  assert.equal(parsed.links.linkedin, 'https://linkedin.com/in/riyasen');
+  assert.equal(parsed.links.github, 'https://github.com/riyasen');
+  assert.equal(parsed.education.college.score, '9.1 CGPA');
+  assert.equal(parsed.education.tenth.score, '96.2%');
+  assert.ok(parsed.skills.other.includes('Python'));
+
+  // Merge should preserve existing non-empty fields
+  const existing = Core.normalizeProfile({ personal: { firstName: 'Existing' } });
+  const merged = AI.mergeParsedIntoProfile(existing, parsed);
+  assert.equal(merged.personal.firstName, 'Existing');
+  assert.equal(merged.personal.email, 'riya.sen@example.com');
+});

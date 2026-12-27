@@ -4,6 +4,7 @@
   const Core = globalThis.MyDataCore;
   const Storage = globalThis.MyDataStorage;
   const Autofill = globalThis.CopyDeckAutofill;
+  const AiHelpers = globalThis.CopyDeckAI;
 
   const state = {
     profilesStore: {
@@ -16,6 +17,7 @@
     appliedLog: [],
     theme: 'system',
     contextOpen: false,
+    aiOpen: false,
     activeMode: 'index',
     activeCategory: 'all',
     searchQuery: '',
@@ -48,6 +50,12 @@
     els.searchKbdHint = $('searchKbdHint');
     els.clearSearchBtn = $('clearSearchBtn');
     els.fillPageBtn = $('fillPageBtn');
+    els.aiToggleBtn = $('aiToggleBtn');
+    els.aiPanel = $('aiPanel');
+    els.jdInput = $('jdInput');
+    els.jdResult = $('jdResult');
+    els.resumeParserBox = $('resumeParserBox');
+    els.resumeTextInput = $('resumeTextInput');
     els.contextToggleBtn = $('contextToggleBtn');
     els.contextDot = $('contextDot');
     els.contextBar = $('contextBar');
@@ -409,11 +417,11 @@
         const qTokens = state.searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
         if (qTokens.length > 0) {
           const cardText = `${entry.label} ${entry.title} ${entry.categoryLabel}`.toLowerCase();
-          const cardMatchesAll = qTokens.every((t) => cardText.includes(t));
+          const cardMatchesAll = qTokens.every((t) => Core.tokenMatchesText(t, cardText));
           if (!cardMatchesAll) {
             const matchedSubs = entry.subItems.filter((sub) => {
               const subText = `${sub.label} ${sub.value} ${sub.displayValue || ''}`.toLowerCase();
-              return qTokens.every((t) => subText.includes(t));
+              return qTokens.every((t) => Core.tokenMatchesText(t, subText));
             });
             if (matchedSubs.length > 0) {
               visibleSubItems = matchedSubs;
@@ -1514,6 +1522,81 @@
     showToast(`Logged ${cleanCompany}`);
   }
 
+  function renderJdAnalysis() {
+    if (!AiHelpers || !els.jdInput || !els.jdResult) return;
+    const jdText = els.jdInput.value.trim();
+    if (!jdText) {
+      els.jdResult.classList.add('hidden');
+      els.jdResult.replaceChildren();
+      return;
+    }
+    const res = AiHelpers.analyzeJobDescription(jdText, state.profile);
+    els.jdResult.replaceChildren();
+    els.jdResult.classList.remove('hidden');
+
+    const score = document.createElement('div');
+    score.className = 'jd-score-line';
+    if (res.jdKeywords.length === 0) {
+      score.textContent = 'No technical keywords detected in pasted text.';
+      els.jdResult.appendChild(score);
+      return;
+    }
+
+    score.textContent = `${res.matchPercent}% match (${res.matched.length}/${res.jdKeywords.length} detected keywords)`;
+    els.jdResult.appendChild(score);
+
+    const tags = document.createElement('div');
+    tags.className = 'jd-tags';
+    res.matched.forEach((kw) => {
+      const span = document.createElement('span');
+      span.className = 'jd-tag matched';
+      span.textContent = `✓ ${kw}`;
+      tags.appendChild(span);
+    });
+    res.missing.forEach((kw) => {
+      const span = document.createElement('span');
+      span.className = 'jd-tag missing';
+      span.textContent = `+ ${kw}`;
+      tags.appendChild(span);
+    });
+    els.jdResult.appendChild(tags);
+  }
+
+  async function scanActivePageJd() {
+    if (
+      typeof chrome === 'undefined' ||
+      !chrome.tabs ||
+      !chrome.tabs.query ||
+      !chrome.scripting ||
+      !chrome.scripting.executeScript
+    ) {
+      showToast('Page scan works inside Chrome extension tabs', true);
+      return;
+    }
+    try {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = tabs && tabs[0];
+      if (!tab || !tab.id) {
+        showToast('No active browser tab found', true);
+        return;
+      }
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => (document.body ? document.body.innerText.slice(0, 20000) : '')
+      });
+      const text = results && results[0] && results[0].result ? results[0].result : '';
+      if (!text.trim()) {
+        showToast('No readable text found on page', true);
+        return;
+      }
+      els.jdInput.value = text.trim();
+      renderJdAnalysis();
+      showToast('Scanned page for JD keywords');
+    } catch {
+      showToast('Cannot scan this page (restricted URL)', true);
+    }
+  }
+
   async function handleFillCurrentPage() {
     if (
       !Autofill ||
@@ -1662,6 +1745,49 @@
     });
 
     els.fillPageBtn.addEventListener('click', handleFillCurrentPage);
+
+    els.aiToggleBtn.addEventListener('click', () => {
+      state.aiOpen = !state.aiOpen;
+      els.aiPanel.classList.toggle('hidden', !state.aiOpen);
+      els.aiToggleBtn.classList.toggle('active', state.aiOpen);
+      els.aiToggleBtn.setAttribute('aria-expanded', String(state.aiOpen));
+      if (state.aiOpen) {
+        renderJdAnalysis();
+      }
+    });
+
+    $('copyAiContextBtn').addEventListener('click', async () => {
+      if (!AiHelpers) return;
+      const pack = AiHelpers.buildAiContextPack(state.profile, getRenderContext());
+      await copyText(pack, 'ai.context.pack', 'AI Context Pack');
+    });
+
+    $('scanPageJdBtn').addEventListener('click', scanActivePageJd);
+    els.jdInput.addEventListener('input', renderJdAnalysis);
+
+    $('toggleResumeParserBtn').addEventListener('click', () => {
+      els.resumeParserBox.classList.toggle('hidden');
+      if (!els.resumeParserBox.classList.contains('hidden')) {
+        els.resumeTextInput.focus();
+      }
+    });
+
+    $('parseResumeBtn').addEventListener('click', async () => {
+      if (!AiHelpers) return;
+      const raw = els.resumeTextInput.value.trim();
+      if (!raw) {
+        showToast('Paste resume text first', true);
+        return;
+      }
+      const parsed = AiHelpers.parseResumeTextToProfile(raw);
+      state.profile = AiHelpers.mergeParsedIntoProfile(state.profile, parsed);
+      await persistProfileNow();
+      renderAllEditors();
+      renderIndex();
+      els.resumeTextInput.value = '';
+      els.resumeParserBox.classList.add('hidden');
+      showToast('Parsed & filled empty profile fields');
+    });
 
     els.dateFormatSelect.addEventListener('change', async () => {
       state.dateFormat = await Storage.saveDateFormat(els.dateFormatSelect.value);

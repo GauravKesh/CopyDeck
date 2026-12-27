@@ -32,6 +32,7 @@ CopyDeck is a simple, offline Chrome extension that keeps your personal, educati
 2. **Copy anytime** — Click the CopyDeck icon, type what you need, and click **Copy** (or press **`1`–`9`** on your keyboard).
 3. **Fill faster**:
    - **Fill button**: Automatically fills common empty inputs on the current page.
+   - **AI button**: Copy an **AI Context Pack** (for ChatGPT/Claude/Gemini), check your offline **Job Description Match %**, or paste raw resume text to auto-fill your profile.
    - **Right-click menu**: Right-click inside any form box → **CopyDeck — Paste Field**.
    - **Target bar**: Set a Company & Role to auto-fill `{company}` and `{role}` in your *"Why I Want to Join"* answer, switch date formats (`DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`), and click **+ Log Applied** to track where you applied.
 

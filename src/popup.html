@@ -121,6 +121,16 @@
           <button
             type="button"
             class="context-toggle-btn"
+            id="aiToggleBtn"
+            title="AI Context Pack, Job Description Keyword Match & Resume Parser"
+            aria-expanded="false"
+          >
+            <span>AI</span>
+          </button>
+
+          <button
+            type="button"
+            class="context-toggle-btn"
             id="contextToggleBtn"
             title="Set target {company}, {role}, date format, and log application"
             aria-expanded="false"
@@ -128,6 +138,46 @@
             <span class="dot hidden" id="contextDot"></span>
             <span>Target</span>
           </button>
+        </div>
+
+        <div class="ai-panel hidden" id="aiPanel">
+          <div class="ai-actions-row">
+            <button type="button" class="btn btn-sm btn-primary" id="copyAiContextBtn">
+              Copy AI Context Pack
+            </button>
+            <button type="button" class="btn btn-sm btn-secondary" id="scanPageJdBtn">
+              Scan Page JD
+            </button>
+            <button type="button" class="btn btn-sm btn-secondary" id="toggleResumeParserBtn">
+              Resume → Profile
+            </button>
+          </div>
+
+          <div class="ai-box">
+            <label for="jdInput" class="ai-label">Job Description Match (100% Offline)</label>
+            <textarea
+              id="jdInput"
+              rows="2"
+              class="ai-textarea"
+              placeholder="Paste a job description or click Scan Page JD..."
+            ></textarea>
+            <div id="jdResult" class="jd-result hidden"></div>
+          </div>
+
+          <div class="ai-box hidden" id="resumeParserBox">
+            <label for="resumeTextInput" class="ai-label">Paste Resume / LinkedIn Text to Auto-Fill</label>
+            <textarea
+              id="resumeTextInput"
+              rows="3"
+              class="ai-textarea"
+              placeholder="Paste raw resume text here..."
+            ></textarea>
+            <div class="ai-actions-row">
+              <button type="button" class="btn btn-sm btn-primary" id="parseResumeBtn">
+                Parse &amp; Fill Empty Fields
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="context-bar hidden" id="contextBar">
@@ -614,6 +664,7 @@
   <script src="schema.js"></script>
   <script src="crypto.js"></script>
   <script src="autofill.js"></script>
+  <script src="ai_helpers.js"></script>
   <script src="storage.js"></script>
   <script src="popup.js"></script>
 </body>
