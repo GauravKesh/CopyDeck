@@ -3,10 +3,17 @@
 
   const Core = globalThis.MyDataCore;
   const Storage = globalThis.MyDataStorage;
+  const Autofill = globalThis.CopyDeckAutofill;
 
   const state = {
+    profilesStore: {
+      activeProfileId: 'default',
+      profiles: [{ id: 'default', name: 'Default', data: Core.createEmptyProfile() }]
+    },
     profile: Core.createEmptyProfile(),
     context: { company: '', role: '' },
+    dateFormat: 'YYYY-MM-DD',
+    appliedLog: [],
     theme: 'system',
     contextOpen: false,
     activeMode: 'index',
@@ -27,21 +34,26 @@
   }
 
   function cacheElements() {
+    els.profileSelect = $('profileSelect');
     els.tabIndexBtn = $('tabIndexBtn');
     els.tabEditBtn = $('tabEditBtn');
+    els.tabAppliedBtn = $('tabAppliedBtn');
     els.themeToggleBtn = $('themeToggleBtn');
     els.openFullBtn = $('openFullBtn');
     els.indexView = $('indexView');
     els.editView = $('editView');
+    els.appliedView = $('appliedView');
     els.indexCount = $('indexCount');
     els.searchInput = $('searchInput');
     els.searchKbdHint = $('searchKbdHint');
     els.clearSearchBtn = $('clearSearchBtn');
+    els.fillPageBtn = $('fillPageBtn');
     els.contextToggleBtn = $('contextToggleBtn');
     els.contextDot = $('contextDot');
     els.contextBar = $('contextBar');
     els.ctxCompany = $('ctxCompany');
     els.ctxRole = $('ctxRole');
+    els.dateFormatSelect = $('dateFormatSelect');
     els.categoryChips = $('categoryChips');
     els.indexList = $('indexList');
     els.indexEmptyState = $('indexEmptyState');
@@ -56,10 +68,15 @@
     els.otherLinksList = $('otherLinksList');
     els.educationList = $('educationList');
     els.experiencesList = $('experiencesList');
+    els.projectsList = $('projectsList');
     els.ossList = $('ossList');
+    els.certificationsList = $('certificationsList');
     els.customPromptsList = $('customPromptsList');
     els.customFieldsList = $('customFieldsList');
     els.extraSectionsList = $('extraSectionsList');
+    els.appliedCount = $('appliedCount');
+    els.appliedList = $('appliedList');
+    els.appliedEmptyState = $('appliedEmptyState');
     els.toast = $('toast');
   }
 
@@ -121,8 +138,38 @@
     els.themeToggleBtn.setAttribute('aria-label', nextLabel);
   }
 
+  function getActiveProfileEntry() {
+    return (
+      state.profilesStore.profiles.find((p) => p.id === state.profilesStore.activeProfileId) ||
+      state.profilesStore.profiles[0]
+    );
+  }
+
+  function renderProfileSelect() {
+    els.profileSelect.replaceChildren();
+    state.profilesStore.profiles.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      els.profileSelect.appendChild(opt);
+    });
+    els.profileSelect.value = state.profilesStore.activeProfileId;
+  }
+
+  function getRenderContext() {
+    return {
+      company: state.context.company,
+      role: state.context.role,
+      dateFormat: state.dateFormat
+    };
+  }
+
   function updateContextIndicator() {
-    const hasContext = Boolean(state.context.company.trim() || state.context.role.trim());
+    const hasContext = Boolean(
+      state.context.company.trim() ||
+        state.context.role.trim() ||
+        state.dateFormat !== 'YYYY-MM-DD'
+    );
     els.contextDot.classList.toggle('hidden', !hasContext);
     els.contextToggleBtn.classList.toggle('active', state.contextOpen || hasContext);
   }
@@ -135,7 +182,7 @@
   }
 
   function updateIndexCount() {
-    const count = Core.buildUniversalIndex(state.profile, state.context).length;
+    const count = Core.buildUniversalIndex(state.profile, getRenderContext()).length;
     els.indexCount.textContent = formatItemCount(count);
     return count;
   }
@@ -168,21 +215,31 @@
   }
 
   function setMode(mode) {
-    state.activeMode = mode === 'edit' ? 'edit' : 'index';
+    state.activeMode = mode === 'edit' || mode === 'applied' ? mode : 'index';
     const isIndex = state.activeMode === 'index';
+    const isEdit = state.activeMode === 'edit';
+    const isApplied = state.activeMode === 'applied';
+
     els.tabIndexBtn.classList.toggle('active', isIndex);
     els.tabIndexBtn.setAttribute('aria-selected', String(isIndex));
-    els.tabEditBtn.classList.toggle('active', !isIndex);
-    els.tabEditBtn.setAttribute('aria-selected', String(!isIndex));
+    els.tabEditBtn.classList.toggle('active', isEdit);
+    els.tabEditBtn.setAttribute('aria-selected', String(isEdit));
+    els.tabAppliedBtn.classList.toggle('active', isApplied);
+    els.tabAppliedBtn.setAttribute('aria-selected', String(isApplied));
+
     els.indexView.classList.toggle('active', isIndex);
-    els.editView.classList.toggle('active', !isIndex);
+    els.editView.classList.toggle('active', isEdit);
+    els.appliedView.classList.toggle('active', isApplied);
 
     if (isIndex) {
       renderIndex();
       els.searchInput.focus();
-    } else {
+    } else if (isEdit) {
       updateIndexCount();
       updateScrollspy();
+    } else {
+      updateIndexCount();
+      renderAppliedLog();
     }
   }
 
@@ -230,7 +287,7 @@
   }
 
   function getFilteredEntries() {
-    const allEntries = Core.buildUniversalIndex(state.profile, state.context);
+    const allEntries = Core.buildUniversalIndex(state.profile, getRenderContext());
     const filtered = Core.filterIndexEntries(allEntries, state.searchQuery, state.activeCategory);
     return { allEntries, filtered };
   }
@@ -304,6 +361,14 @@
 
       const actions = document.createElement('div');
       actions.className = 'card-actions';
+
+      if (idx < 9) {
+        const kbd = document.createElement('span');
+        kbd.className = 'shortcut-badge';
+        kbd.title = `Press ${idx + 1} to quick-copy`;
+        kbd.textContent = String(idx + 1);
+        actions.appendChild(kbd);
+      }
 
       const pinBtn = document.createElement('button');
       pinBtn.type = 'button';
@@ -776,6 +841,149 @@
     });
   }
 
+  function renderProjectsEditor() {
+    if (!els.projectsList) return;
+    els.projectsList.replaceChildren();
+    (state.profile.projects || []).forEach((proj, idx) => {
+      const card = document.createElement('div');
+      card.className = 'subcard';
+
+      const header = document.createElement('div');
+      header.className = 'subcard-header';
+      const title = document.createElement('h3');
+      title.className = 'subcard-title';
+      title.textContent = proj.name.trim() || `Project ${idx + 1}`;
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-danger';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', () => {
+        state.profile.projects.splice(idx, 1);
+        renderProjectsEditor();
+        scheduleProfileSave();
+      });
+      header.append(title, delBtn);
+
+      const grid = document.createElement('div');
+      grid.className = 'grid-2';
+      grid.append(
+        createField('Project Name', proj.name, 'e.g. CopyDeck', {
+          onChange: (val) => {
+            proj.name = val;
+            title.textContent = val.trim() || `Project ${idx + 1}`;
+          }
+        }),
+        createField('Tech Stack', proj.techStack, 'e.g. Go, React, PostgreSQL', {
+          onChange: (val) => {
+            proj.techStack = val;
+          }
+        }),
+        createField('Live URL', proj.liveUrl, 'https://...', {
+          type: 'url',
+          onChange: (val) => {
+            proj.liveUrl = val;
+          }
+        }),
+        createField('Repository URL', proj.repoUrl, 'https://github.com/...', {
+          type: 'url',
+          onChange: (val) => {
+            proj.repoUrl = val;
+          }
+        })
+      );
+
+      const descField = createField(
+        'Project Description',
+        proj.description,
+        'What does it do and what impact/metrics did it achieve?',
+        {
+          multiline: true,
+          rows: 2,
+          onChange: (val) => {
+            proj.description = val;
+          }
+        }
+      );
+
+      card.append(header, grid, descField);
+      if (Array.isArray(proj.extraFields) && proj.extraFields.length > 0) {
+        const extraBox = document.createElement('div');
+        extraBox.className = 'repeatable-list';
+        renderKeyValueList(extraBox, proj.extraFields, { label: 'Field', value: 'Value' });
+        card.appendChild(extraBox);
+      }
+      els.projectsList.appendChild(card);
+    });
+  }
+
+  function renderCertificationsEditor() {
+    if (!els.certificationsList) return;
+    els.certificationsList.replaceChildren();
+    (state.profile.certifications || []).forEach((cert, idx) => {
+      const card = document.createElement('div');
+      card.className = 'subcard';
+
+      const header = document.createElement('div');
+      header.className = 'subcard-header';
+      const title = document.createElement('h3');
+      title.className = 'subcard-title';
+      title.textContent = cert.name.trim() || `Certification ${idx + 1}`;
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-danger';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', () => {
+        state.profile.certifications.splice(idx, 1);
+        renderCertificationsEditor();
+        scheduleProfileSave();
+      });
+      header.append(title, delBtn);
+
+      const grid = document.createElement('div');
+      grid.className = 'grid-2';
+      grid.append(
+        createField('Certification Name', cert.name, 'e.g. AWS Solutions Architect', {
+          onChange: (val) => {
+            cert.name = val;
+            title.textContent = val.trim() || `Certification ${idx + 1}`;
+          }
+        }),
+        createField('Issuing Organization', cert.issuer, 'e.g. Amazon Web Services', {
+          onChange: (val) => {
+            cert.issuer = val;
+          }
+        }),
+        createField('Issue Date', cert.issueDate, 'YYYY-MM-DD', {
+          datePicker: true,
+          onChange: (val) => {
+            cert.issueDate = val;
+          }
+        }),
+        createField('Credential ID', cert.credentialId, 'Optional ID', {
+          onChange: (val) => {
+            cert.credentialId = val;
+          }
+        })
+      );
+
+      const urlField = createField('Credential URL', cert.credentialUrl, 'https://...', {
+        type: 'url',
+        onChange: (val) => {
+          cert.credentialUrl = val;
+        }
+      });
+
+      card.append(header, grid, urlField);
+      if (Array.isArray(cert.extraFields) && cert.extraFields.length > 0) {
+        const extraBox = document.createElement('div');
+        extraBox.className = 'repeatable-list';
+        renderKeyValueList(extraBox, cert.extraFields, { label: 'Field', value: 'Value' });
+        card.appendChild(extraBox);
+      }
+      els.certificationsList.appendChild(card);
+    });
+  }
+
   function renderCustomPromptsEditor() {
     els.customPromptsList.replaceChildren();
     state.profile.prompts.customPrompts.forEach((cp, idx) => {
@@ -1167,7 +1375,9 @@
     renderOtherLinksEditor();
     renderEducationEditor();
     renderExperiencesEditor();
+    renderProjectsEditor();
     renderOssEditor();
+    renderCertificationsEditor();
     renderCustomPromptsEditor();
     renderCustomFieldsEditor();
     renderExtraSectionsEditor();
@@ -1185,13 +1395,160 @@
 
   async function persistProfileNow() {
     try {
-      state.profile = await Storage.saveProfile(state.profile);
+      const active = getActiveProfileEntry();
+      const saved = await Storage.saveProfile(state.profile);
+      state.profile = saved;
+      if (active) active.data = saved;
       els.saveStatus.textContent = 'Saved';
       els.saveStatus.classList.remove('saving');
       updateIndexCount();
     } catch {
       els.saveStatus.textContent = 'Save error';
       showToast('Could not save profile changes', true);
+    }
+  }
+
+  function safeHttpUrl(url) {
+    const s = String(url || '').trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+
+  function renderAppliedLog() {
+    const list = state.appliedLog || [];
+    els.appliedCount.textContent = `${list.length} ${list.length === 1 ? 'application' : 'applications'}`;
+    els.appliedList.replaceChildren();
+
+    if (list.length === 0) {
+      els.appliedList.classList.add('hidden');
+      els.appliedEmptyState.classList.remove('hidden');
+      return;
+    }
+
+    els.appliedList.classList.remove('hidden');
+    els.appliedEmptyState.classList.add('hidden');
+
+    list.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'applied-card';
+      card.setAttribute('role', 'listitem');
+
+      const info = document.createElement('div');
+      info.className = 'applied-info';
+
+      const comp = document.createElement('div');
+      comp.className = 'applied-company';
+      comp.textContent = item.role ? `${item.company} — ${item.role}` : item.company;
+
+      const meta = document.createElement('div');
+      meta.className = 'applied-meta';
+      const dateLabel = item.appliedAt ? item.appliedAt.slice(0, 10) : '';
+      meta.textContent = [item.profileName || 'Default', dateLabel].filter(Boolean).join(' · ');
+
+      info.append(comp, meta);
+
+      const safeUrl = safeHttpUrl(item.url);
+      if (safeUrl) {
+        const link = document.createElement('a');
+        link.className = 'applied-url';
+        link.href = safeUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = safeUrl;
+        info.appendChild(link);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'applied-actions';
+
+      const statusSel = document.createElement('select');
+      statusSel.className = 'status-select';
+      statusSel.setAttribute('aria-label', `Status for ${item.company}`);
+      Storage.APPLICATION_STATUSES.forEach((st) => {
+        const opt = document.createElement('option');
+        opt.value = st;
+        opt.textContent = st;
+        statusSel.appendChild(opt);
+      });
+      statusSel.value = item.status || 'Applied';
+      statusSel.addEventListener('change', async () => {
+        item.status = statusSel.value;
+        state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+        showToast(`Status: ${item.status}`);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-danger';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', async () => {
+        state.appliedLog.splice(idx, 1);
+        state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+        renderAppliedLog();
+      });
+
+      actions.append(statusSel, delBtn);
+      card.append(info, actions);
+      els.appliedList.appendChild(card);
+    });
+  }
+
+  async function logApplicationEntry(company, role, url) {
+    const cleanCompany = String(company || '').trim();
+    if (!cleanCompany) {
+      showToast('Enter a Company name first', true);
+      return;
+    }
+    const active = getActiveProfileEntry();
+    const entry = {
+      id: uniqueId('app'),
+      company: cleanCompany,
+      role: String(role || '').trim(),
+      url: safeHttpUrl(url),
+      profileName: active ? active.name : 'Default',
+      status: 'Applied',
+      appliedAt: new Date().toISOString()
+    };
+    state.appliedLog.unshift(entry);
+    state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+    renderAppliedLog();
+    showToast(`Logged ${cleanCompany}`);
+  }
+
+  async function handleFillCurrentPage() {
+    if (
+      !Autofill ||
+      typeof chrome === 'undefined' ||
+      !chrome.tabs ||
+      !chrome.tabs.query ||
+      !chrome.scripting ||
+      !chrome.scripting.executeScript
+    ) {
+      showToast('Autofill works inside Chrome extension tabs', true);
+      return;
+    }
+    try {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = tabs && tabs[0];
+      if (!tab || !tab.id) {
+        showToast('No active browser tab found', true);
+        return;
+      }
+      const values = Autofill.buildAutofillValues(state.profile, getRenderContext());
+      const rules = Autofill.getSerializableRules();
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: Autofill.runPageAutofillInTab,
+        args: [values, rules]
+      });
+      const res = results && results[0] && results[0].result;
+      const count = res && typeof res.filledCount === 'number' ? res.filledCount : 0;
+      if (count > 0) {
+        showToast(`Filled ${count} ${count === 1 ? 'field' : 'fields'}`);
+      } else {
+        showToast('No matching empty fields found on page');
+      }
+    } catch {
+      showToast('Cannot autofill this page (restricted URL)', true);
     }
   }
 
@@ -1223,7 +1580,129 @@
   function bindGlobalListeners() {
     els.tabIndexBtn.addEventListener('click', () => setMode('index'));
     els.tabEditBtn.addEventListener('click', () => setMode('edit'));
+    els.tabAppliedBtn.addEventListener('click', () => setMode('applied'));
     els.openFullBtn.addEventListener('click', openFullView);
+
+    els.profileSelect.addEventListener('change', async () => {
+      state.profilesStore.activeProfileId = els.profileSelect.value;
+      await Storage.saveProfilesStore(state.profilesStore);
+      const active = getActiveProfileEntry();
+      state.profile = active.data;
+      state.focusedIndex = -1;
+      renderAllEditors();
+      renderIndex();
+      showToast(`Profile: ${active.name}`);
+    });
+
+    $('newProfileBtn').addEventListener('click', async () => {
+      const name = window.prompt('New profile name (e.g. Backend, ML Engineer):');
+      if (!name || !name.trim()) return;
+      const newId = uniqueId('prof');
+      state.profilesStore.profiles.push({
+        id: newId,
+        name: name.trim(),
+        data: Core.createEmptyProfile()
+      });
+      state.profilesStore.activeProfileId = newId;
+      await Storage.saveProfilesStore(state.profilesStore);
+      state.profile = getActiveProfileEntry().data;
+      renderProfileSelect();
+      renderAllEditors();
+      renderIndex();
+      showToast(`Created "${name.trim()}"`);
+    });
+
+    $('duplicateProfileBtn').addEventListener('click', async () => {
+      const active = getActiveProfileEntry();
+      const suggested = `${active.name} Copy`;
+      const name = window.prompt('Name for duplicated profile:', suggested);
+      if (!name || !name.trim()) return;
+      const newId = uniqueId('prof');
+      state.profilesStore.profiles.push({
+        id: newId,
+        name: name.trim(),
+        data: Core.normalizeProfile(JSON.parse(JSON.stringify(state.profile)))
+      });
+      state.profilesStore.activeProfileId = newId;
+      await Storage.saveProfilesStore(state.profilesStore);
+      state.profile = getActiveProfileEntry().data;
+      renderProfileSelect();
+      renderAllEditors();
+      renderIndex();
+      showToast(`Duplicated "${name.trim()}"`);
+    });
+
+    $('renameProfileBtn').addEventListener('click', async () => {
+      const active = getActiveProfileEntry();
+      const name = window.prompt('Rename profile:', active.name);
+      if (!name || !name.trim()) return;
+      active.name = name.trim();
+      await Storage.saveProfilesStore(state.profilesStore);
+      renderProfileSelect();
+      showToast(`Renamed to "${active.name}"`);
+    });
+
+    $('deleteProfileBtn').addEventListener('click', async () => {
+      if (state.profilesStore.profiles.length <= 1) {
+        showToast('Keep at least one profile', true);
+        return;
+      }
+      const active = getActiveProfileEntry();
+      if (!window.confirm(`Delete profile "${active.name}"?`)) return;
+      state.profilesStore.profiles = state.profilesStore.profiles.filter(
+        (p) => p.id !== active.id
+      );
+      state.profilesStore.activeProfileId = state.profilesStore.profiles[0].id;
+      await Storage.saveProfilesStore(state.profilesStore);
+      state.profile = getActiveProfileEntry().data;
+      renderProfileSelect();
+      renderAllEditors();
+      renderIndex();
+      showToast(`Deleted "${active.name}"`);
+    });
+
+    els.fillPageBtn.addEventListener('click', handleFillCurrentPage);
+
+    els.dateFormatSelect.addEventListener('change', async () => {
+      state.dateFormat = await Storage.saveDateFormat(els.dateFormatSelect.value);
+      updateContextIndicator();
+      renderIndex();
+      showToast(`Date format: ${state.dateFormat}`);
+    });
+
+    $('quickLogAppliedBtn').addEventListener('click', async () => {
+      let currentUrl = '';
+      if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+        try {
+          const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (tabs && tabs[0] && tabs[0].url) currentUrl = tabs[0].url;
+        } catch {
+          // ignore
+        }
+      }
+      await logApplicationEntry(state.context.company, state.context.role, currentUrl);
+    });
+
+    $('appliedAddForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const compEl = $('appliedCompanyInput');
+      const roleEl = $('appliedRoleInput');
+      const urlEl = $('appliedUrlInput');
+      await logApplicationEntry(compEl.value, roleEl.value, urlEl.value);
+      compEl.value = '';
+      roleEl.value = '';
+      urlEl.value = '';
+    });
+
+    $('exportAppliedCsvBtn').addEventListener('click', () => {
+      const csv = Storage.serializeAppliedLogToCsv(state.appliedLog);
+      downloadTextFile(
+        csv,
+        `copydeck-applied-${new Date().toISOString().slice(0, 10)}.csv`,
+        'text/csv;charset=utf-8'
+      );
+      showToast('Exported applied log CSV');
+    });
 
     document.querySelectorAll('#sectionJumps .jump-link').forEach((link) => {
       link.addEventListener('click', (ev) => {
@@ -1327,9 +1806,24 @@
         startDate: '',
         endDate: '',
         location: '',
-        description: ''
+        description: '',
+        extraFields: []
       });
       renderExperiencesEditor();
+      scheduleProfileSave();
+    });
+
+    $('addProjectBtn').addEventListener('click', () => {
+      state.profile.projects.push({
+        id: uniqueId('proj'),
+        name: '',
+        techStack: '',
+        liveUrl: '',
+        repoUrl: '',
+        description: '',
+        extraFields: []
+      });
+      renderProjectsEditor();
       scheduleProfileSave();
     });
 
@@ -1339,9 +1833,24 @@
         project: '',
         role: '',
         url: '',
-        description: ''
+        description: '',
+        extraFields: []
       });
       renderOssEditor();
+      scheduleProfileSave();
+    });
+
+    $('addCertificationBtn').addEventListener('click', () => {
+      state.profile.certifications.push({
+        id: uniqueId('cert'),
+        name: '',
+        issuer: '',
+        issueDate: '',
+        credentialId: '',
+        credentialUrl: '',
+        extraFields: []
+      });
+      renderCertificationsEditor();
       scheduleProfileSave();
     });
 
@@ -1382,7 +1891,7 @@
     $('templateJsonBtn').addEventListener('click', () => {
       downloadTextFile(
         Storage.serializeTemplateJson(),
-        'mydata-template.json',
+        'copydeck-template.json',
         'application/json'
       );
       showToast('Downloaded empty JSON template');
@@ -1391,7 +1900,7 @@
     $('templateCsvBtn').addEventListener('click', () => {
       downloadTextFile(
         Storage.serializeProfileToCsv(null, { isTemplate: true }),
-        'mydata-template.csv',
+        'copydeck-template.csv',
         'text/csv;charset=utf-8'
       );
       showToast('Downloaded empty Excel/CSV template');
@@ -1400,16 +1909,36 @@
     $('exportJsonBtn').addEventListener('click', () => {
       downloadTextFile(
         Storage.serializeExport(state.profile),
-        `mydata-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        `copydeck-backup-${new Date().toISOString().slice(0, 10)}.json`,
         'application/json'
       );
       showToast('Exported JSON backup');
     });
 
+    $('exportEncryptedBtn').addEventListener('click', async () => {
+      const passInput = $('backupPassphrase');
+      let passphrase = passInput ? passInput.value : '';
+      if (!passphrase) {
+        passphrase = window.prompt('Enter an encryption passphrase (min 4 chars):') || '';
+      }
+      if (!passphrase) return;
+      try {
+        const encrypted = await Storage.serializeEncryptedExport(state.profile, passphrase);
+        downloadTextFile(
+          encrypted,
+          `copydeck-encrypted-${new Date().toISOString().slice(0, 10)}.json`,
+          'application/json'
+        );
+        showToast('Exported encrypted JSON backup');
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Encryption failed', true);
+      }
+    });
+
     $('exportCsvBtn').addEventListener('click', () => {
       downloadTextFile(
         Storage.serializeProfileToCsv(state.profile),
-        `mydata-backup-${new Date().toISOString().slice(0, 10)}.csv`,
+        `copydeck-backup-${new Date().toISOString().slice(0, 10)}.csv`,
         'text/csv;charset=utf-8'
       );
       showToast('Exported Excel/CSV backup');
@@ -1423,7 +1952,17 @@
           throw new Error('File exceeds 2 MB limit.');
         }
         const text = await file.text();
-        const imported = Storage.parseImportedFile(text, file.name);
+        let imported;
+        if (Storage.isEncryptedJson(text)) {
+          const passInput = $('backupPassphrase');
+          let passphrase = passInput ? passInput.value : '';
+          if (!passphrase) {
+            passphrase = window.prompt('Enter passphrase to decrypt this CopyDeck backup:') || '';
+          }
+          imported = await Storage.parseEncryptedJson(text, passphrase);
+        } else {
+          imported = Storage.parseImportedFile(text, file.name);
+        }
         state.profile = imported;
         await persistProfileNow();
         renderAllEditors();
@@ -1445,7 +1984,7 @@
     });
 
     $('clearAllBtn').addEventListener('click', async () => {
-      if (!window.confirm('Clear all saved MyData fields? Export a backup first if needed.')) {
+      if (!window.confirm('Clear all fields in this CopyDeck profile? Export a backup first if needed.')) {
         return;
       }
       state.profile = Core.createEmptyProfile();
@@ -1460,11 +1999,22 @@
       if (state.activeMode !== 'index') return;
 
       const activeTag = document.activeElement ? document.activeElement.tagName : '';
-      const isInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+      const isInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
 
       if (ev.key === '/' && !isInput) {
         ev.preventDefault();
         els.searchInput.focus();
+        return;
+      }
+
+      if (!isInput && !ev.metaKey && !ev.ctrlKey && !ev.altKey && /^[1-9]$/.test(ev.key)) {
+        const { filtered } = getFilteredEntries();
+        const targetEntry = filtered[Number(ev.key) - 1];
+        if (targetEntry) {
+          ev.preventDefault();
+          state.focusedIndex = Number(ev.key) - 1;
+          copyText(targetEntry.value, targetEntry.id, targetEntry.title || targetEntry.label);
+        }
         return;
       }
 
@@ -1511,23 +2061,34 @@
       els.openFullBtn.classList.add('hidden');
     }
 
-    const [profile, context, theme] = await Promise.all([
-      Storage.loadProfile(),
+    const [profilesStore, context, theme, dateFormat, appliedLog] = await Promise.all([
+      Storage.loadProfilesStore(),
       Storage.loadContext(),
-      Storage.loadTheme()
+      Storage.loadTheme(),
+      Storage.loadDateFormat(),
+      Storage.loadAppliedLog()
     ]);
-    state.profile = profile;
+    state.profilesStore = profilesStore;
+    state.profile = getActiveProfileEntry().data;
     state.context = context;
+    state.dateFormat = dateFormat;
+    state.appliedLog = appliedLog;
     els.ctxCompany.value = context.company || '';
     els.ctxRole.value = context.role || '';
+    els.dateFormatSelect.value = dateFormat;
     applyTheme(theme);
     setContextOpen(false);
+    renderProfileSelect();
 
     renderAllEditors();
+    renderAppliedLog();
     updateIndexCount();
     bindGlobalListeners();
 
-    const requestedMode = params.get('mode') === 'edit' ? 'edit' : 'index';
+    const requestedMode =
+      params.get('mode') === 'edit' || params.get('mode') === 'applied'
+        ? params.get('mode')
+        : 'index';
     setMode(requestedMode);
     if (requestedMode === 'index') {
       els.searchInput.focus();

@@ -17,12 +17,16 @@
     { id: 'education', label: 'Education' },
     { id: 'experience', label: 'Experience' },
     { id: 'skills', label: 'Skills' },
+    { id: 'projects', label: 'Projects' },
     { id: 'oss', label: 'Open Source' },
+    { id: 'certifications', label: 'Certifications' },
     { id: 'prompts', label: 'Prompts' },
     { id: 'custom', label: 'Custom' }
   ];
 
   const CATEGORY_LABELS = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
+
+  const DATE_FORMATS = ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY', 'full'];
 
   const SECTION_CUSTOM_KEYS = [
     'personal',
@@ -30,7 +34,9 @@
     'education',
     'experience',
     'skills',
+    'projects',
     'oss',
+    'certifications',
     'prompts'
   ];
 
@@ -191,7 +197,9 @@
         coreCs: '',
         other: ''
       },
+      projects: [],
       openSource: [],
+      certifications: [],
       prompts: {
         whyJoin: '',
         strengths: '',
@@ -293,6 +301,26 @@
         role: 'Contributor',
         url: 'https://github.com/open-telemetry/opentelemetry-js/pulls',
         description: 'Fixed context propagation edge cases in async batch exporters and added unit test coverage.'
+      }
+    ];
+    profile.projects = [
+      {
+        id: 'proj-1',
+        name: 'Shortify Enterprise',
+        techStack: 'Go, Redis, PostgreSQL, React',
+        liveUrl: 'https://shortify.example.dev',
+        repoUrl: 'https://github.com/aarav-sharma/shortify',
+        description: 'High-throughput URL shortener with custom domains, analytics, and Redis rate limiting.'
+      }
+    ];
+    profile.certifications = [
+      {
+        id: 'cert-1',
+        name: 'AWS Certified Solutions Architect – Associate',
+        issuer: 'Amazon Web Services',
+        issueDate: '2024-03-15',
+        credentialId: 'AWS-SAA-123456',
+        credentialUrl: 'https://aws.amazon.com/verification'
       }
     ];
     profile.prompts = {
@@ -516,6 +544,101 @@
           })
       : [];
 
+    base.projects = Array.isArray(raw.projects)
+      ? raw.projects
+          .filter((item) => item !== null && item !== undefined)
+          .map((item, idx) => {
+            if (typeof item === 'string' || typeof item === 'number') {
+              return {
+                id: `proj-${idx + 1}`,
+                name: str(item),
+                techStack: '',
+                liveUrl: '',
+                repoUrl: '',
+                description: '',
+                extraFields: []
+              };
+            }
+            if (typeof item !== 'object') return null;
+            const id = cleanId(item.id, 'proj', idx);
+            const extraFields = normalizeExtraFieldsList(item.extraFields, `${id}-ef`);
+            collectUnknownFields(
+              item,
+              new Set([
+                'id',
+                'name',
+                'title',
+                'techStack',
+                'liveUrl',
+                'url',
+                'repoUrl',
+                'description',
+                'extraFields'
+              ]),
+              extraFields,
+              `${id}-ef`
+            );
+            return {
+              id,
+              name: str(item.name || item.title),
+              techStack: str(item.techStack),
+              liveUrl: str(item.liveUrl || item.url),
+              repoUrl: str(item.repoUrl),
+              description: str(item.description),
+              extraFields
+            };
+          })
+          .filter(Boolean)
+      : [];
+
+    base.certifications = Array.isArray(raw.certifications)
+      ? raw.certifications
+          .filter((item) => item !== null && item !== undefined)
+          .map((item, idx) => {
+            if (typeof item === 'string' || typeof item === 'number') {
+              return {
+                id: `cert-${idx + 1}`,
+                name: str(item),
+                issuer: '',
+                issueDate: '',
+                credentialId: '',
+                credentialUrl: '',
+                extraFields: []
+              };
+            }
+            if (typeof item !== 'object') return null;
+            const id = cleanId(item.id, 'cert', idx);
+            const extraFields = normalizeExtraFieldsList(item.extraFields, `${id}-ef`);
+            collectUnknownFields(
+              item,
+              new Set([
+                'id',
+                'name',
+                'title',
+                'issuer',
+                'issueDate',
+                'date',
+                'credentialId',
+                'credentialUrl',
+                'url',
+                'extraFields'
+              ]),
+              extraFields,
+              `${id}-ef`
+            );
+            return {
+              id,
+              name: str(item.name || item.title),
+              issuer: str(item.issuer),
+              issueDate: str(item.issueDate || item.date),
+              credentialId: str(item.credentialId),
+              credentialUrl: str(item.credentialUrl || item.url),
+              extraFields
+            };
+          })
+          .filter(Boolean)
+      : [];
+
     base.prompts = {
       whyJoin: str(pr.whyJoin),
       strengths: str(pr.strengths),
@@ -610,7 +733,9 @@
       'education',
       'experiences',
       'skills',
+      'projects',
       'openSource',
+      'certifications',
       'prompts',
       'customFields',
       'sectionCustomFields',
@@ -688,23 +813,47 @@
     'December'
   ];
 
-  function formatFullDate(raw) {
+  function parseIsoDateParts(raw) {
     const s = str(raw).trim();
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-    if (!match) return '';
+    if (!match) return null;
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) return '';
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
     const dt = new Date(Date.UTC(year, month - 1, day));
     if (
       dt.getUTCFullYear() !== year ||
       dt.getUTCMonth() !== month - 1 ||
       dt.getUTCDate() !== day
     ) {
-      return '';
+      return null;
     }
-    return `${String(day).padStart(2, '0')} ${MONTH_NAMES[month - 1]} ${year}`;
+    return {
+      year: match[1],
+      month: match[2],
+      day: match[3],
+      monthNum: month,
+      dayNum: day
+    };
+  }
+
+  function formatFullDate(raw) {
+    const parts = parseIsoDateParts(raw);
+    if (!parts) return '';
+    return `${parts.day} ${MONTH_NAMES[parts.monthNum - 1]} ${parts.year}`;
+  }
+
+  function formatDateByPreference(raw, dateFormat) {
+    const s = str(raw).trim();
+    if (!s) return '';
+    const parts = parseIsoDateParts(s);
+    if (!parts) return s;
+    const fmt = dateFormat || 'YYYY-MM-DD';
+    if (fmt === 'DD/MM/YYYY') return `${parts.day}/${parts.month}/${parts.year}`;
+    if (fmt === 'MM/DD/YYYY') return `${parts.month}/${parts.day}/${parts.year}`;
+    if (fmt === 'full') return `${parts.day} ${MONTH_NAMES[parts.monthNum - 1]} ${parts.year}`;
+    return s;
   }
 
   function joinNonEmpty(parts, sep) {
@@ -801,10 +950,16 @@
       return subItems.map((item) => `${item.label}: ${item.displayValue || item.value}`).join('\n');
     }
 
+    const dateFormat = context && typeof context.dateFormat === 'string' ? context.dateFormat : 'YYYY-MM-DD';
+
     function formatDateSubDisplay(raw) {
       const trimmed = str(raw).trim();
+      if (!trimmed) return '';
+      const formatted = formatDateByPreference(trimmed, dateFormat);
       const full = formatFullDate(trimmed);
-      return full ? `${full} (${trimmed})` : trimmed;
+      if (!full) return trimmed;
+      if (dateFormat === 'full') return full;
+      return `${formatted} (${full})`;
     }
 
     function pushCustomGroupCard(entryId, category, label, title, list, extraKeywords, options) {
@@ -842,7 +997,12 @@
       { key: 'suffix', label: 'Suffix', value: p.suffix },
       { key: 'email', label: 'Email Address', value: p.email },
       { key: 'mobile', label: 'Mobile Number', value: p.mobile },
-      { key: 'dob', label: 'Date of Birth', value: p.dob, displayValue: formatDateSubDisplay(p.dob) },
+      {
+        key: 'dob',
+        label: 'Date of Birth',
+        value: formatDateByPreference(p.dob, dateFormat),
+        displayValue: formatDateSubDisplay(p.dob)
+      },
       { key: 'address', label: 'Full Address', value: composedAddress },
       { key: 'city', label: 'City', value: p.city },
       { key: 'state', label: 'State / Province', value: p.state },
@@ -928,13 +1088,13 @@
         {
           key: 'joiningDate',
           label: 'Date of Joining',
-          value: item.joiningDate,
+          value: formatDateByPreference(item.joiningDate, dateFormat),
           displayValue: formatDateSubDisplay(item.joiningDate)
         },
         {
           key: 'passingDate',
           label: 'Date of Passing',
-          value: item.passingDate,
+          value: formatDateByPreference(item.passingDate, dateFormat),
           displayValue: formatDateSubDisplay(item.passingDate)
         },
         { key: 'score', label: 'CGPA / Percentage', value: item.score },
@@ -1014,13 +1174,13 @@
         {
           key: 'startDate',
           label: 'Start Date',
-          value: exp.startDate,
+          value: formatDateByPreference(exp.startDate, dateFormat),
           displayValue: formatDateSubDisplay(exp.startDate)
         },
         {
           key: 'endDate',
           label: 'End Date',
-          value: exp.endDate,
+          value: formatDateByPreference(exp.endDate, dateFormat),
           displayValue: formatDateSubDisplay(exp.endDate)
         },
         { key: 'duration', label: 'Duration', value: dateSpan },
@@ -1087,7 +1247,52 @@
       );
     }
 
-    // 6. Open Source Contributions (one card per repository/contribution)
+    // 6. Projects (one card per project)
+    profile.projects.forEach((proj, idx) => {
+      const name = proj.name.trim() || `Project ${idx + 1}`;
+      const header = joinNonEmpty(
+        [proj.name, proj.techStack ? `[${proj.techStack}]` : '', proj.liveUrl || proj.repoUrl],
+        ' — '
+      );
+      const fullBlock = joinNonEmpty([header, proj.description], '\n');
+
+      const projSubItems = buildSubItems(`projects.${proj.id}`, [
+        { key: 'name', label: 'Project Name', value: proj.name },
+        { key: 'techStack', label: 'Tech Stack', value: proj.techStack },
+        { key: 'liveUrl', label: 'Live URL', value: proj.liveUrl },
+        { key: 'repoUrl', label: 'Repository URL', value: proj.repoUrl },
+        { key: 'description', label: 'Description', value: proj.description },
+        ...(proj.extraFields || []).map((ef, eIdx) => ({
+          key: `extra.${ef.id}`,
+          label: str(ef.label).trim() || `Field ${eIdx + 1}`,
+          value: ef.value
+        }))
+      ]);
+
+      if (projSubItems.length === 0) return;
+
+      pushEntry(
+        `projects.${proj.id}`,
+        'projects',
+        'Project',
+        fullBlock || buildCombinedValue(projSubItems),
+        ['project', 'portfolio', 'app', 'build'],
+        {
+          title: name,
+          subItems: projSubItems
+        }
+      );
+    });
+    pushCustomGroupCard(
+      'projects.custom',
+      'projects',
+      'Project Extras',
+      'Additional Project Details',
+      profile.sectionCustomFields.projects,
+      ['projects', 'custom']
+    );
+
+    // 7. Open Source Contributions (one card per repository/contribution)
     profile.openSource.forEach((oss, idx) => {
       const name = oss.project.trim() || `Open Source ${idx + 1}`;
       const header = joinNonEmpty([oss.project, oss.role ? `(${oss.role})` : '', oss.url], ' — ');
@@ -1126,6 +1331,62 @@
       'Additional Open Source Details',
       profile.sectionCustomFields.oss,
       ['open source', 'custom']
+    );
+
+    // 8. Certifications (one card per certification)
+    profile.certifications.forEach((cert, idx) => {
+      const name = cert.name.trim() || `Certification ${idx + 1}`;
+      const issueFormatted = formatDateByPreference(cert.issueDate, dateFormat);
+      const fullBlock = joinNonEmpty(
+        [
+          cert.name,
+          cert.issuer,
+          issueFormatted,
+          cert.credentialId ? `ID: ${cert.credentialId}` : '',
+          cert.credentialUrl
+        ],
+        ' · '
+      );
+
+      const certSubItems = buildSubItems(`certifications.${cert.id}`, [
+        { key: 'name', label: 'Certification Name', value: cert.name },
+        { key: 'issuer', label: 'Issuing Organization', value: cert.issuer },
+        {
+          key: 'issueDate',
+          label: 'Issue Date',
+          value: issueFormatted,
+          displayValue: formatDateSubDisplay(cert.issueDate)
+        },
+        { key: 'credentialId', label: 'Credential ID', value: cert.credentialId },
+        { key: 'credentialUrl', label: 'Credential URL', value: cert.credentialUrl },
+        ...(cert.extraFields || []).map((ef, eIdx) => ({
+          key: `extra.${ef.id}`,
+          label: str(ef.label).trim() || `Field ${eIdx + 1}`,
+          value: ef.value
+        }))
+      ]);
+
+      if (certSubItems.length === 0) return;
+
+      pushEntry(
+        `certifications.${cert.id}`,
+        'certifications',
+        'Certification',
+        fullBlock || buildCombinedValue(certSubItems),
+        ['certificate', 'license', 'badge', 'credential'],
+        {
+          title: name,
+          subItems: certSubItems
+        }
+      );
+    });
+    pushCustomGroupCard(
+      'certifications.custom',
+      'certifications',
+      'Certification Extras',
+      'Additional Certification Details',
+      profile.sectionCustomFields.certifications,
+      ['certifications', 'custom']
     );
 
     // 7. Prompts (single consolidated card with live {company}/{role} template substitution)
@@ -1225,11 +1486,34 @@
         startDate: '',
         endDate: '',
         location: '',
-        description: ''
+        description: '',
+        extraFields: []
+      }
+    ];
+    profile.projects = [
+      {
+        id: 'proj-1',
+        name: '',
+        techStack: '',
+        liveUrl: '',
+        repoUrl: '',
+        description: '',
+        extraFields: []
       }
     ];
     profile.openSource = [
-      { id: 'oss-1', project: '', role: '', url: '', description: '' }
+      { id: 'oss-1', project: '', role: '', url: '', description: '', extraFields: [] }
+    ];
+    profile.certifications = [
+      {
+        id: 'cert-1',
+        name: '',
+        issuer: '',
+        issueDate: '',
+        credentialId: '',
+        credentialUrl: '',
+        extraFields: []
+      }
     ];
     profile.prompts.customPrompts = [{ id: 'prm-1', title: '', answer: '' }];
     profile.customFields = [{ id: 'cust-1', label: '', value: '' }];
@@ -1268,7 +1552,19 @@
         extraFields: (item.extraFields || []).filter((ef) => hasNonEmptyField(ef))
       }))
       .filter((item) => hasNonEmptyField(item));
+    profile.projects = (profile.projects || [])
+      .map((item) => ({
+        ...item,
+        extraFields: (item.extraFields || []).filter((ef) => hasNonEmptyField(ef))
+      }))
+      .filter((item) => hasNonEmptyField(item));
     profile.openSource = profile.openSource
+      .map((item) => ({
+        ...item,
+        extraFields: (item.extraFields || []).filter((ef) => hasNonEmptyField(ef))
+      }))
+      .filter((item) => hasNonEmptyField(item));
+    profile.certifications = (profile.certifications || [])
       .map((item) => ({
         ...item,
         extraFields: (item.extraFields || []).filter((ef) => hasNonEmptyField(ef))
@@ -1296,6 +1592,7 @@
     SCHEMA_VERSION,
     CATEGORIES,
     CATEGORY_LABELS,
+    DATE_FORMATS,
     SECTION_CUSTOM_KEYS,
     humanizeKey,
     createEmptyProfile,
@@ -1305,6 +1602,7 @@
     pruneEmptyEntries,
     applyTemplate,
     formatFullDate,
+    formatDateByPreference,
     dedupeSkillsList,
     buildUniversalIndex,
     filterIndexEntries

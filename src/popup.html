@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MyData — Universal Job Form Index</title>
+  <title>CopyDeck — Universal Job Form Index</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -12,12 +12,14 @@
       <div class="brand-group">
         <img src="../icons/icon32.png" alt="" class="brand-icon" width="20" height="20" />
         <div class="brand-text">
-          <h1 class="brand-title">MyData</h1>
+          <h1 class="brand-title">CopyDeck</h1>
           <span class="index-count" id="indexCount">0 items</span>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <select id="profileSelect" class="profile-select" title="Switch active profile" aria-label="Switch active profile"></select>
+
         <div class="mode-tabs" role="tablist" aria-label="View Mode">
           <button
             type="button"
@@ -36,6 +38,15 @@
             aria-selected="false"
           >
             Edit
+          </button>
+          <button
+            type="button"
+            class="mode-tab"
+            id="tabAppliedBtn"
+            role="tab"
+            aria-selected="false"
+          >
+            Applied
           </button>
         </div>
 
@@ -82,7 +93,7 @@
               type="search"
               id="searchInput"
               class="search-input"
-              placeholder="Search name, LinkedIn, 10th, CGPA, skills..."
+              placeholder="Search or press 1–9 to copy..."
               autocomplete="off"
               spellcheck="false"
             />
@@ -101,8 +112,17 @@
           <button
             type="button"
             class="context-toggle-btn"
+            id="fillPageBtn"
+            title="Autofill empty inputs on the current web page"
+          >
+            <span>Fill</span>
+          </button>
+
+          <button
+            type="button"
+            class="context-toggle-btn"
             id="contextToggleBtn"
-            title="Set target {company} and {role} for prompt templates"
+            title="Set target {company}, {role}, date format, and log application"
             aria-expanded="false"
           >
             <span class="dot hidden" id="contextDot"></span>
@@ -129,6 +149,18 @@
               autocomplete="off"
             />
           </div>
+          <div class="context-field">
+            <label for="dateFormatSelect">Dates</label>
+            <select id="dateFormatSelect" class="inline-select" aria-label="Date format">
+              <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+              <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+              <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+              <option value="full">Full (01 Aug 2019)</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="quickLogAppliedBtn">
+            + Log Applied
+          </button>
         </div>
 
         <div class="category-chips" id="categoryChips" role="tablist" aria-label="Filter by category"></div>
@@ -157,7 +189,11 @@
           <span class="save-status" id="saveStatus">Saved</span>
         </div>
         <nav class="section-jumps" id="sectionJumps">
-          <a href="#sec-personal" class="jump-link active" data-section="sec-personal">
+          <a href="#sec-profiles" class="jump-link active" data-section="sec-profiles">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <span>Profiles</span>
+          </a>
+          <a href="#sec-personal" class="jump-link" data-section="sec-personal">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20a8 8 0 0 1 16 0"></path></svg>
             <span>Personal</span>
           </a>
@@ -177,9 +213,17 @@
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 16 4-4-4-4"></path><path d="m6 8-4 4 4 4"></path><path d="m14.5 4-5 16"></path></svg>
             <span>Skills</span>
           </a>
+          <a href="#sec-projects" class="jump-link" data-section="sec-projects">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+            <span>Projects</span>
+          </a>
           <a href="#sec-oss" class="jump-link" data-section="sec-oss">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v8M8 12h8"></path></svg>
             <span>Open Source</span>
+          </a>
+          <a href="#sec-certifications" class="jump-link" data-section="sec-certifications">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path></svg>
+            <span>Certs</span>
           </a>
           <a href="#sec-prompts" class="jump-link" data-section="sec-prompts">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
@@ -197,6 +241,22 @@
       </aside>
 
       <form id="profileForm" class="profile-form" novalidate>
+        <!-- 0. Profiles / Personas -->
+        <section class="form-section" id="sec-profiles">
+          <div class="section-header">
+            <h2>Profiles / Personas</h2>
+            <div class="section-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="newProfileBtn">+ New</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="duplicateProfileBtn">Duplicate</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="renameProfileBtn">Rename</button>
+              <button type="button" class="btn btn-sm btn-danger" id="deleteProfileBtn">Delete</button>
+            </div>
+          </div>
+          <p class="section-hint">
+            Maintain separate resumes/personas (e.g., Full-Stack, Backend, ML) and switch anytime from the top bar.
+          </p>
+        </section>
+
         <!-- 1. Personal Details -->
         <section class="form-section" id="sec-personal">
           <div class="section-header">
@@ -262,7 +322,7 @@
             </div>
             <div class="field">
               <label for="personal_dob">Date of Birth</label>
-              <input type="text" id="personal_dob" placeholder="YYYY-MM-DD or DD/MM/YYYY" />
+              <input type="text" id="personal_dob" placeholder="YYYY-MM-DD (e.g. 2001-05-14)" />
             </div>
           </div>
           <div class="field">
@@ -392,7 +452,20 @@
           <div id="secCustom_skills" class="repeatable-list"></div>
         </section>
 
-        <!-- 6. Open Source Contributions -->
+        <!-- 6. Projects -->
+        <section class="form-section" id="sec-projects">
+          <div class="section-header">
+            <h2>Projects</h2>
+            <div class="section-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="addProjectBtn">+ Add Project</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-section-custom="projects">+ Custom Field</button>
+            </div>
+          </div>
+          <div id="projectsList" class="repeatable-list"></div>
+          <div id="secCustom_projects" class="repeatable-list"></div>
+        </section>
+
+        <!-- 7. Open Source Contributions -->
         <section class="form-section" id="sec-oss">
           <div class="section-header">
             <h2>Open Source Contributions</h2>
@@ -405,7 +478,20 @@
           <div id="secCustom_oss" class="repeatable-list"></div>
         </section>
 
-        <!-- 7. Prompts (Why I Want to Join & What I'm Good At) -->
+        <!-- 8. Certifications -->
+        <section class="form-section" id="sec-certifications">
+          <div class="section-header">
+            <h2>Certifications</h2>
+            <div class="section-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="addCertificationBtn">+ Add Certification</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-section-custom="certifications">+ Custom Field</button>
+            </div>
+          </div>
+          <div id="certificationsList" class="repeatable-list"></div>
+          <div id="secCustom_certifications" class="repeatable-list"></div>
+        </section>
+
+        <!-- 9. Prompts (Why I Want to Join & What I'm Good At) -->
         <section class="form-section" id="sec-prompts">
           <div class="section-header">
             <h2>Prompts &amp; Strengths</h2>
@@ -437,7 +523,7 @@
           <div id="secCustom_prompts" class="repeatable-list"></div>
         </section>
 
-        <!-- 8. Custom Fields -->
+        <!-- 10. Custom Fields -->
         <section class="form-section" id="sec-custom">
           <div class="section-header">
             <h2>Custom Fields</h2>
@@ -450,20 +536,30 @@
           <div id="extraSectionsList" class="repeatable-list"></div>
         </section>
 
-        <!-- 9. Backup & Restore -->
+        <!-- 11. Backup & Restore -->
         <section class="form-section" id="sec-backup">
           <div class="section-header">
-            <h2>Backup, Templates &amp; Data</h2>
+            <h2>Backup, Templates &amp; Security</h2>
           </div>
           <p class="section-hint">
-            Download an empty JSON or Excel/CSV template, fill it in your favorite editor, and import it back.
+            Download an empty JSON or Excel/CSV template, or encrypt your backup with AES-256-GCM before saving to the cloud.
           </p>
           <div class="backup-actions">
             <button type="button" class="btn btn-secondary" id="templateJsonBtn">Empty JSON Template</button>
             <button type="button" class="btn btn-secondary" id="templateCsvBtn">Empty Excel / CSV Template</button>
           </div>
+          <div class="field">
+            <label for="backupPassphrase">Optional Encryption Passphrase (AES-256-GCM)</label>
+            <input
+              type="password"
+              id="backupPassphrase"
+              placeholder="Min 4 characters for encrypted export / import"
+              autocomplete="new-password"
+            />
+          </div>
           <div class="backup-actions">
             <button type="button" class="btn btn-secondary" id="exportJsonBtn">Export JSON</button>
+            <button type="button" class="btn btn-secondary" id="exportEncryptedBtn">Export Encrypted JSON</button>
             <button type="button" class="btn btn-secondary" id="exportCsvBtn">Export Excel / CSV</button>
             <label class="btn btn-primary file-label">
               Import JSON / CSV
@@ -481,10 +577,43 @@
       </form>
     </main>
 
+    <!-- APPLIED LOG VIEW -->
+    <main class="view-pane" id="appliedView" aria-labelledby="tabAppliedBtn">
+      <div class="applied-header">
+        <div class="applied-header-top">
+          <div>
+            <h2 class="applied-title">Applied Tracker</h2>
+            <span class="index-count" id="appliedCount">0 applications</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" id="exportAppliedCsvBtn">
+            Export CSV
+          </button>
+        </div>
+
+        <form id="appliedAddForm" class="applied-add-grid">
+          <input type="text" id="appliedCompanyInput" placeholder="Company" required />
+          <input type="text" id="appliedRoleInput" placeholder="Role" />
+          <input type="url" id="appliedUrlInput" placeholder="Job URL (optional)" />
+          <button type="submit" class="btn btn-sm btn-primary">+ Log</button>
+        </form>
+      </div>
+
+      <div class="index-list" id="appliedList" role="list"></div>
+
+      <div class="empty-state hidden" id="appliedEmptyState">
+        <p class="empty-title">No applications logged yet</p>
+        <p class="empty-subtitle">
+          Log companies here or click "+ Log Applied" inside the Target bar when filling out forms.
+        </p>
+      </div>
+    </main>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
 
   <script src="schema.js"></script>
+  <script src="crypto.js"></script>
+  <script src="autofill.js"></script>
   <script src="storage.js"></script>
   <script src="popup.js"></script>
 </body>

@@ -44,7 +44,7 @@ test('createSampleProfile builds consolidated cards with individually copyable s
   assert.equal(college.subItems.find((s) => s.key === 'score').value, '8.92 CGPA');
   assert.equal(
     college.subItems.find((s) => s.key === 'joiningDate').displayValue,
-    '01 August 2019 (2019-08-01)'
+    '2019-08-01 (01 August 2019)'
   );
   assert.equal(Core.formatFullDate('2023-05-30'), '30 May 2023');
   assert.equal(Core.formatFullDate('2019'), '');
@@ -321,7 +321,8 @@ test('unknown JSON keys inside sections and top-level objects organize cleanly a
     certifications: ['AWS SAA', 'CKA'],
     projects: [
       { name: 'Shortify', url: 'https://shortify.dev' }
-    ]
+    ],
+    awards: ['SIH 2024 Semifinalist', 'Dean Honor Roll']
   });
 
   const imported = Storage.parseImportedFile(customJson, 'custom.json');
@@ -331,7 +332,9 @@ test('unknown JSON keys inside sections and top-level objects organize cleanly a
   assert.equal(renormalized.education.college.extraFields.length, 1);
   assert.equal(renormalized.experiences[0].extraFields.length, 2);
   assert.equal(renormalized.customFields.length, 1);
-  assert.equal(renormalized.extraSections.length, 2);
+  assert.equal(renormalized.certifications.length, 2);
+  assert.equal(renormalized.projects.length, 1);
+  assert.equal(renormalized.extraSections.length, 1);
 
   const entries = Core.buildUniversalIndex(renormalized);
   const personal = entries.find((e) => e.id === 'personal.card');
@@ -344,13 +347,16 @@ test('unknown JSON keys inside sections and top-level objects organize cleanly a
   const exp = entries.find((e) => e.id === 'experience.exp-1');
   assert.ok(exp.subItems.some((s) => s.label === 'Tech Stack' && s.value === 'Go, Redis'));
 
-  const certsCard = entries.find((e) => e.id === 'extraSection.ext-sec-certifications');
-  assert.equal(certsCard.title, 'Certifications');
-  assert.equal(certsCard.subItems[0].value, 'AWS SAA, CKA');
+  const cert1 = entries.find((e) => e.id === 'certifications.cert-1');
+  assert.equal(cert1.title, 'AWS SAA');
 
-  const projCard = entries.find((e) => e.id === 'extraSection.ext-sec-projects');
-  assert.equal(projCard.title, 'Projects');
+  const projCard = entries.find((e) => e.id === 'projects.proj-1');
+  assert.equal(projCard.title, 'Shortify');
   assert.ok(projCard.subItems.some((s) => s.value === 'https://shortify.dev'));
+
+  const awardsCard = entries.find((e) => e.id === 'extraSection.ext-sec-awards');
+  assert.equal(awardsCard.title, 'Awards');
+  assert.equal(awardsCard.subItems[0].value, 'SIH 2024 Semifinalist, Dean Honor Roll');
 });
 
 test('unknown CSV sections, extra fields, and 2-column CSVs organize cleanly', () => {
@@ -360,8 +366,8 @@ test('unknown CSV sections, extra fields, and 2-column CSVs organize cleanly', (
     'personal,1,nationality,Indian',
     'experiences,1,company,Acme',
     'experiences,1,techStack,"Go, Redis"',
-    'Certifications,1,AWS,AWS Solutions Architect',
-    'Certifications,2,GCP,Google Cloud Engineer'
+    'Awards,1,Hackathon,SIH Semifinalist',
+    'Awards,2,Fellowship,Keploy Fellow'
   ].join('\n');
 
   const imported = Storage.parseImportedFile(customCsv, 'custom.csv');
@@ -373,9 +379,9 @@ test('unknown CSV sections, extra fields, and 2-column CSVs organize cleanly', (
   const exp = entries.find((e) => e.id === 'experience.exp-1');
   assert.ok(exp.subItems.some((s) => s.label === 'Tech Stack' && s.value === 'Go, Redis'));
 
-  const certCard = entries.find((e) => e.id === 'extraSection.ext-sec-certifications');
-  assert.equal(certCard.title, 'Certifications');
-  assert.equal(certCard.subItems.length, 2);
+  const awardsCard = entries.find((e) => e.id === 'extraSection.ext-sec-awards');
+  assert.equal(awardsCard.title, 'Awards');
+  assert.equal(awardsCard.subItems.length, 2);
 
   // Round-trip extraSections back through CSV export/import
   const exportedCsv = Storage.serializeProfileToCsv(imported);
@@ -389,4 +395,99 @@ test('unknown CSV sections, extra fields, and 2-column CSVs organize cleanly', (
   const customCard = twoColEntries.find((e) => e.id === 'custom.card');
   assert.equal(customCard.subItems.length, 2);
   assert.equal(customCard.subItems[0].label, 'Work Authorization');
+});
+
+test('dateFormat switcher formats dates across Personal, Education, Experience, and Certifications', () => {
+  const sample = Core.createSampleProfile();
+  assert.equal(Core.formatDateByPreference('2019-08-01', 'DD/MM/YYYY'), '01/08/2019');
+  assert.equal(Core.formatDateByPreference('2019-08-01', 'MM/DD/YYYY'), '08/01/2019');
+  assert.equal(Core.formatDateByPreference('2019-08-01', 'full'), '01 August 2019');
+  assert.equal(Core.formatDateByPreference('Present', 'DD/MM/YYYY'), 'Present');
+
+  const entries = Core.buildUniversalIndex(sample, { dateFormat: 'DD/MM/YYYY' });
+  const personal = entries.find((e) => e.id === 'personal.card');
+  assert.equal(personal.subItems.find((s) => s.key === 'dob').value, '14/05/2001');
+
+  const college = entries.find((e) => e.id === 'education.college');
+  assert.equal(college.subItems.find((s) => s.key === 'joiningDate').value, '01/08/2019');
+
+  const cert = entries.find((e) => e.id === 'certifications.cert-1');
+  assert.equal(cert.subItems.find((s) => s.key === 'issueDate').value, '15/03/2024');
+});
+
+test('multi-profile store migrates legacy profile, date format, and applied log persist cleanly', async () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v))
+  };
+
+  try {
+    const legacy = Core.createSampleProfile();
+    store.set(Storage.STORAGE_KEY, JSON.stringify(legacy));
+
+    const profilesStore = await Storage.loadProfilesStore();
+    assert.equal(profilesStore.profiles.length, 1);
+    assert.equal(profilesStore.profiles[0].name, 'Default');
+    assert.equal(profilesStore.profiles[0].data.personal.firstName, 'Aarav');
+
+    profilesStore.profiles.push({
+      id: 'backend',
+      name: 'Backend',
+      data: Core.normalizeProfile({ personal: { firstName: 'Backend', lastName: 'Dev' } })
+    });
+    profilesStore.activeProfileId = 'backend';
+    await Storage.saveProfilesStore(profilesStore);
+
+    const activeProfile = await Storage.loadProfile();
+    assert.equal(activeProfile.personal.firstName, 'Backend');
+
+    assert.equal(await Storage.saveDateFormat('MM/DD/YYYY'), 'MM/DD/YYYY');
+    assert.equal(await Storage.loadDateFormat(), 'MM/DD/YYYY');
+
+    const savedLog = await Storage.saveAppliedLog([
+      { company: 'Stripe', role: 'SWE', status: 'Interview', profileName: 'Backend' }
+    ]);
+    assert.equal(savedLog.length, 1);
+    const loadedLog = await Storage.loadAppliedLog();
+    assert.equal(loadedLog[0].company, 'Stripe');
+    const logCsv = Storage.serializeAppliedLogToCsv(loadedLog);
+    assert.ok(logCsv.includes('Stripe,SWE,Interview,Backend'));
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('encrypted backup export and import round-trip with AES-256-GCM and reject wrong passphrase', async () => {
+  const sample = Core.createSampleProfile();
+  const encryptedText = await Storage.serializeEncryptedExport(sample, 'super-secret-pass');
+  assert.equal(Storage.isEncryptedJson(encryptedText), true);
+  assert.equal(Storage.isEncryptedJson('{"plain":true}'), false);
+
+  const decrypted = await Storage.parseEncryptedJson(encryptedText, 'super-secret-pass');
+  assert.equal(decrypted.personal.fullName, sample.personal.fullName);
+  assert.equal(decrypted.projects[0].name, 'Shortify Enterprise');
+
+  await assert.rejects(
+    () => Storage.parseEncryptedJson(encryptedText, 'wrong-pass'),
+    /Incorrect passphrase/
+  );
+});
+
+test('Autofill matches form fields accurately and ignores password/hidden inputs', () => {
+  const Autofill = require('../src/autofill.js');
+  const sample = Core.createSampleProfile();
+  const values = Autofill.buildAutofillValues(sample, {
+    company: 'Vercel',
+    role: 'SWE',
+    dateFormat: 'DD/MM/YYYY'
+  });
+
+  assert.equal(Autofill.matchFieldRule({ type: 'email', name: 'candidate_email' }, values).value, sample.personal.email);
+  assert.equal(Autofill.matchFieldRule({ type: 'text', labelText: 'LinkedIn Profile URL' }, values).value, sample.links.linkedin);
+  assert.equal(Autofill.matchFieldRule({ type: 'text', placeholder: 'College / University' }, values).value, sample.education.college.institution);
+  assert.equal(Autofill.matchFieldRule({ type: 'text', name: 'dob' }, values).value, '14/05/2001');
+  assert.equal(Autofill.matchFieldRule({ type: 'password', name: 'email' }, values), null);
+  assert.equal(Autofill.matchFieldRule({ type: 'hidden', name: 'first_name' }, values), null);
 });

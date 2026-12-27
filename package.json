@@ -1,12 +1,12 @@
 {
-  "name": "mydata-extension",
+  "name": "copydeck-extension",
   "version": "1.0.0",
-  "description": "Offline-first Manifest V3 Chrome extension for storing job-application details in a searchable Universal Index.",
+  "description": "Offline-first Manifest V3 Chrome extension for storing job-application details in a searchable Universal Index with 1-click autofill and right-click paste.",
   "license": "MIT",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check src/schema.js && node --check src/storage.js && node --check src/popup.js",
+    "check": "node --check src/schema.js && node --check src/crypto.js && node --check src/autofill.js && node --check src/storage.js && node --check src/background.js && node --check src/popup.js",
     "package": "bash scripts/package.sh"
   },
   "engines": {

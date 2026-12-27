@@ -1,15 +1,21 @@
 (function (root, factory) {
-  const api = factory(root.MyDataCore);
+  const core = root.MyDataCore || (typeof require === 'function' ? require('./schema.js') : null);
+  const cryptoApi =
+    root.CopyDeckCrypto || (typeof require === 'function' ? require('./crypto.js') : null);
+  const api = factory(core, cryptoApi);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   }
   root.MyDataStorage = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Core) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Core, CryptoApi) {
   'use strict';
 
   const STORAGE_KEY = 'mydata_profile_v1';
+  const PROFILES_KEY = 'copydeck_profiles_v1';
   const CONTEXT_KEY = 'mydata_context_v1';
   const THEME_KEY = 'mydata_theme_v1';
+  const DATE_FORMAT_KEY = 'copydeck_date_format_v1';
+  const APPLIED_LOG_KEY = 'copydeck_applied_log_v1';
 
   function hasChromeStorage() {
     return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
@@ -52,23 +58,130 @@
     }
   }
 
+  function normalizeProfilesStore(rawStore, legacyProfile) {
+    if (
+      rawStore &&
+      typeof rawStore === 'object' &&
+      Array.isArray(rawStore.profiles) &&
+      rawStore.profiles.length > 0
+    ) {
+      const profiles = rawStore.profiles
+        .filter((p) => p && typeof p === 'object')
+        .map((p, idx) => ({
+          id: typeof p.id === 'string' && p.id.trim() ? p.id.trim() : `profile-${idx + 1}`,
+          name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : `Profile ${idx + 1}`,
+          data: Core.normalizeProfile(p.data || Core.createEmptyProfile())
+        }));
+      if (profiles.length > 0) {
+        const activeExists = profiles.some((p) => p.id === rawStore.activeProfileId);
+        return {
+          activeProfileId: activeExists ? rawStore.activeProfileId : profiles[0].id,
+          profiles
+        };
+      }
+    }
+
+    let seedData = Core.createEmptyProfile();
+    if (legacyProfile) {
+      try {
+        seedData = Core.normalizeProfile(legacyProfile);
+      } catch {
+        seedData = Core.createEmptyProfile();
+      }
+    }
+    return {
+      activeProfileId: 'default',
+      profiles: [{ id: 'default', name: 'Default', data: seedData }]
+    };
+  }
+
+  async function loadProfilesStore() {
+    const [rawStore, legacyProfile] = await Promise.all([
+      readRaw(PROFILES_KEY),
+      readRaw(STORAGE_KEY)
+    ]);
+    return normalizeProfilesStore(rawStore, legacyProfile);
+  }
+
+  async function saveProfilesStore(store) {
+    const normalized = normalizeProfilesStore(store);
+    const active =
+      normalized.profiles.find((p) => p.id === normalized.activeProfileId) ||
+      normalized.profiles[0];
+    active.data.updatedAt = new Date().toISOString();
+    await Promise.all([
+      writeRaw(PROFILES_KEY, normalized),
+      writeRaw(STORAGE_KEY, active.data)
+    ]);
+    return normalized;
+  }
+
   async function loadProfile() {
-    const raw = await readRaw(STORAGE_KEY);
-    if (!raw) {
-      return Core.createEmptyProfile();
-    }
-    try {
-      return Core.normalizeProfile(raw);
-    } catch {
-      return Core.createEmptyProfile();
-    }
+    const store = await loadProfilesStore();
+    const active = store.profiles.find((p) => p.id === store.activeProfileId) || store.profiles[0];
+    return active.data;
   }
 
   async function saveProfile(profile) {
+    const store = await loadProfilesStore();
     const normalized = Core.normalizeProfile(profile);
     normalized.updatedAt = new Date().toISOString();
-    await writeRaw(STORAGE_KEY, normalized);
+    const idx = store.profiles.findIndex((p) => p.id === store.activeProfileId);
+    if (idx >= 0) {
+      store.profiles[idx].data = normalized;
+    } else {
+      store.profiles.unshift({ id: 'default', name: 'Default', data: normalized });
+      store.activeProfileId = 'default';
+    }
+    await saveProfilesStore(store);
     return normalized;
+  }
+
+  async function loadDateFormat() {
+    const raw = await readRaw(DATE_FORMAT_KEY);
+    return Core.DATE_FORMATS.includes(raw) ? raw : 'YYYY-MM-DD';
+  }
+
+  async function saveDateFormat(fmt) {
+    const safe = Core.DATE_FORMATS.includes(fmt) ? fmt : 'YYYY-MM-DD';
+    await writeRaw(DATE_FORMAT_KEY, safe);
+    return safe;
+  }
+
+  const APPLICATION_STATUSES = ['Applied', 'Interview', 'Offer', 'Rejected'];
+
+  async function loadAppliedLog() {
+    const raw = await readRaw(APPLIED_LOG_KEY);
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((item) => item && typeof item === 'object')
+      .map((item, idx) => ({
+        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `app-${idx + 1}`,
+        company: typeof item.company === 'string' ? item.company : '',
+        role: typeof item.role === 'string' ? item.role : '',
+        url: typeof item.url === 'string' ? item.url : '',
+        profileName: typeof item.profileName === 'string' ? item.profileName : 'Default',
+        status: APPLICATION_STATUSES.includes(item.status) ? item.status : 'Applied',
+        appliedAt: typeof item.appliedAt === 'string' ? item.appliedAt : new Date().toISOString()
+      }));
+  }
+
+  async function saveAppliedLog(entries) {
+    const safe = Array.isArray(entries)
+      ? entries
+          .filter((item) => item && typeof item === 'object')
+          .map((item, idx) => ({
+            id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `app-${idx + 1}`,
+            company: typeof item.company === 'string' ? item.company : '',
+            role: typeof item.role === 'string' ? item.role : '',
+            url: typeof item.url === 'string' ? item.url : '',
+            profileName: typeof item.profileName === 'string' ? item.profileName : 'Default',
+            status: APPLICATION_STATUSES.includes(item.status) ? item.status : 'Applied',
+            appliedAt: typeof item.appliedAt === 'string' ? item.appliedAt : new Date().toISOString()
+          }))
+      : [];
+    await writeRaw(APPLIED_LOG_KEY, safe);
+    return safe;
   }
 
   async function loadContext() {
@@ -135,7 +248,7 @@
     const normalized = Core.normalizeProfile(profile);
     return JSON.stringify(
       {
-        app: 'MyData',
+        app: 'CopyDeck',
         exportedAt: new Date().toISOString(),
         schemaVersion: Core.SCHEMA_VERSION,
         profile: normalized
@@ -148,7 +261,7 @@
   function serializeTemplateJson() {
     return JSON.stringify(
       {
-        app: 'MyData',
+        app: 'CopyDeck',
         template: true,
         schemaVersion: Core.SCHEMA_VERSION,
         profile: Core.createTemplateProfile()
@@ -156,6 +269,39 @@
       null,
       2
     );
+  }
+
+  async function serializeEncryptedExport(profile, passphrase) {
+    if (!CryptoApi) {
+      throw new Error('Crypto module is unavailable.');
+    }
+    const plain = serializeExport(profile);
+    const envelope = await CryptoApi.encryptText(plain, passphrase);
+    return JSON.stringify(envelope, null, 2);
+  }
+
+  function isEncryptedJson(text) {
+    try {
+      const parsed = JSON.parse(text);
+      return Boolean(parsed && typeof parsed === 'object' && parsed.encrypted === true);
+    } catch {
+      return false;
+    }
+  }
+
+  async function parseEncryptedJson(jsonText, passphrase) {
+    if (!CryptoApi) {
+      throw new Error('Crypto module is unavailable.');
+    }
+    assertImportSize(jsonText);
+    let envelope;
+    try {
+      envelope = JSON.parse(jsonText);
+    } catch {
+      throw new Error('Invalid encrypted JSON file.');
+    }
+    const decrypted = await CryptoApi.decryptText(envelope, passphrase);
+    return parseImportedJson(decrypted);
   }
 
   function escapeCsvCell(value) {
@@ -274,6 +420,16 @@
       pushRow('skills', '1', field, val);
     });
 
+    (profile.projects || []).forEach((proj, idx) => {
+      const entry = String(idx + 1);
+      ['name', 'techStack', 'liveUrl', 'repoUrl', 'description'].forEach((field) => {
+        pushRow('projects', entry, field, proj[field]);
+      });
+      (proj.extraFields || []).forEach((ef) => {
+        pushRow('projects', entry, `extra.${ef.label}`, ef.value);
+      });
+    });
+
     profile.openSource.forEach((oss, idx) => {
       const entry = String(idx + 1);
       ['project', 'role', 'url', 'description'].forEach((field) => {
@@ -281,6 +437,16 @@
       });
       (oss.extraFields || []).forEach((ef) => {
         pushRow('openSource', entry, `extra.${ef.label}`, ef.value);
+      });
+    });
+
+    (profile.certifications || []).forEach((cert, idx) => {
+      const entry = String(idx + 1);
+      ['name', 'issuer', 'issueDate', 'credentialId', 'credentialUrl'].forEach((field) => {
+        pushRow('certifications', entry, field, cert[field]);
+      });
+      (cert.extraFields || []).forEach((ef) => {
+        pushRow('certifications', entry, `extra.${ef.label}`, ef.value);
       });
     });
 
@@ -352,7 +518,9 @@
     const groups = {
       otherLinks: new Map(),
       experiences: new Map(),
+      projects: new Map(),
       openSource: new Map(),
+      certifications: new Map(),
       customPrompts: new Map(),
       customFields: new Map(),
       additionalEdu: new Map(),
@@ -450,6 +618,20 @@
         } else {
           pushExtraField(draft.sectionCustomFields.skills, field, value, 'csv-skills');
         }
+      } else if (section === 'projects') {
+        const item = getGroupItem(groups.projects, entry, {
+          name: '',
+          techStack: '',
+          liveUrl: '',
+          repoUrl: '',
+          description: '',
+          extraFields: []
+        });
+        if (Object.prototype.hasOwnProperty.call(item, field) && field !== 'extraFields') {
+          item[field] = value;
+        } else {
+          pushExtraField(item.extraFields, field, value, `csv-proj-${entry}`);
+        }
       } else if (section === 'openSource') {
         const item = getGroupItem(groups.openSource, entry, {
           project: '',
@@ -462,6 +644,20 @@
           item[field] = value;
         } else {
           pushExtraField(item.extraFields, field, value, `csv-oss-${entry}`);
+        }
+      } else if (section === 'certifications') {
+        const item = getGroupItem(groups.certifications, entry, {
+          name: '',
+          issuer: '',
+          issueDate: '',
+          credentialId: '',
+          credentialUrl: '',
+          extraFields: []
+        });
+        if (Object.prototype.hasOwnProperty.call(item, field) && field !== 'extraFields') {
+          item[field] = value;
+        } else {
+          pushExtraField(item.extraFields, field, value, `csv-cert-${entry}`);
         }
       } else if (section === 'prompts') {
         if (field === 'whyJoin' || field === 'strengths') {
@@ -509,7 +705,9 @@
     draft.links.otherLinks = Array.from(groups.otherLinks.values());
     draft.education.additional = Array.from(groups.additionalEdu.values());
     draft.experiences = Array.from(groups.experiences.values());
+    draft.projects = Array.from(groups.projects.values());
     draft.openSource = Array.from(groups.openSource.values());
+    draft.certifications = Array.from(groups.certifications.values());
     draft.prompts.customPrompts = Array.from(groups.customPrompts.values());
     draft.customFields = Array.from(groups.customFields.values());
     groups.sectionCustom.forEach((entryMap, secKey) => {
@@ -532,22 +730,51 @@
     return parseImportedCsv(text);
   }
 
+  function serializeAppliedLogToCsv(entries) {
+    const rows = [['Company', 'Role', 'Status', 'Profile', 'URL', 'Applied At']];
+    (entries || []).forEach((item) => {
+      rows.push([
+        item.company || '',
+        item.role || '',
+        item.status || 'Applied',
+        item.profileName || '',
+        item.url || '',
+        item.appliedAt || ''
+      ]);
+    });
+    return `\uFEFF${rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n')}`;
+  }
+
   return {
     STORAGE_KEY,
+    PROFILES_KEY,
     CONTEXT_KEY,
     THEME_KEY,
+    DATE_FORMAT_KEY,
+    APPLIED_LOG_KEY,
+    APPLICATION_STATUSES,
     MAX_IMPORT_BYTES,
+    loadProfilesStore,
+    saveProfilesStore,
     loadProfile,
     saveProfile,
     loadContext,
     saveContext,
     loadTheme,
     saveTheme,
+    loadDateFormat,
+    saveDateFormat,
+    loadAppliedLog,
+    saveAppliedLog,
+    serializeAppliedLogToCsv,
     parseImportedJson,
     parseImportedCsv,
     parseImportedFile,
     serializeExport,
     serializeTemplateJson,
+    serializeEncryptedExport,
+    isEncryptedJson,
+    parseEncryptedJson,
     serializeProfileToCsv
   };
 });

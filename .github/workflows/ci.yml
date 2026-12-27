@@ -28,4 +28,4 @@ jobs:
           python3 -c "import json, os; m = json.load(open('manifest.json')); assert m['manifest_version'] == 3; assert all(os.path.exists(p) for p in m['icons'].values()); print('Validated:', m['name'])"
 
       - name: Verify extension zip packaging
-        run: npm run package && test -f dist/mydata-extension.zip
+        run: npm run package && test -f dist/copydeck-extension.zip
