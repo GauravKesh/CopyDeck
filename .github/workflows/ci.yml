@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run JS syntax checks
+        run: npm run check
+
+      - name: Validate manifest and icons
+        run: |
+          python3 -c "import json, os; m = json.load(open('manifest.json')); assert m['manifest_version'] == 3; assert all(os.path.exists(p) for p in m['icons'].values()); print('Validated:', m['name'])"
+
+      - name: Verify extension zip packaging
+        run: npm run package && test -f dist/mydata-extension.zip
