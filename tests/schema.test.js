@@ -649,4 +649,64 @@ test('ResumeParser extracts text from DOCX (ZIP + deflate-raw), PDF (FlateDecode
   assert.equal(pdfProfile.personal.email, 'kabir@example.com');
   assert.ok(pdfProfile.skills.languages.includes('Go'));
   assert.ok(pdfProfile.skills.tools.includes('Docker'));
+
+  // 4. PDF TJ kerning + ToUnicode CMap decoding
+  const cmapStream = Buffer.from(
+    '/CIDInit /ProcSet findresource begin\n1 beginbfchar\n<0001> <0041>\n<0002> <0062>\nendbfchar\nend',
+    'latin1'
+  );
+  const tjStream = Buffer.from(
+    'BT /F1 12 Tf [(Ga) -10 (urav) -260 (Verma)] TJ T* <00010002> Tj ET',
+    'latin1'
+  );
+  const compCmap = zlib.deflateSync(cmapStream);
+  const compTj = zlib.deflateSync(tjStream);
+  const cmapPdf = Buffer.concat([
+    Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Length ${compCmap.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+    compCmap,
+    Buffer.from(`\nendstream\nendobj\n2 0 obj\n<< /Length ${compTj.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+    compTj,
+    Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1')
+  ]);
+  const cmapOut = await ResumeParser.extractResumeTextFromBuffer(new Uint8Array(cmapPdf), 'cmap.pdf');
+  assert.ok(cmapOut.includes('Gaurav Verma'));
+  assert.ok(cmapOut.includes('Ab'));
+});
+
+test('parseResumeTextToProfile handles ALL CAPS headers, scheme-less URLs, and multi-line sections', () => {
+  const AI = require('../src/ai_helpers.js');
+  const text = [
+    'GAURAV KESH ROUSHAN',
+    'gaurav@example.com | +91 98765 43210 | linkedin.com/in/gkrcoder | github.com/GauravKesh',
+    'SUMMARY',
+    'Full-stack developer focused on scalable backend APIs and cloud tools.',
+    'TECHNICAL SKILLS',
+    'Languages: Go, TypeScript, Python',
+    'Core CS: DSA, DBMS, System Design',
+    'WORK EXPERIENCE',
+    'Software Engineer Intern @ CliniChat AI',
+    'Jan 2024 - Jun 2024',
+    '• Built streaming REST APIs in Go',
+    'EDUCATION',
+    'Presidency University, Bengaluru | B.Tech in Computer Science | 2022 - 2026 | CGPA: 8.9',
+    'Class XII CBSE 94.5% 2020',
+    'OPEN SOURCE',
+    'opentelemetry-js | Contributor | Fixed async context propagation'
+  ].join('\n');
+
+  const parsed = AI.parseResumeTextToProfile(text);
+  assert.equal(parsed.personal.firstName, 'Gaurav');
+  assert.equal(parsed.personal.middleName, 'Kesh');
+  assert.equal(parsed.personal.lastName, 'Roushan');
+  assert.equal(parsed.links.linkedin, 'https://linkedin.com/in/gkrcoder');
+  assert.equal(parsed.links.github, 'https://github.com/GauravKesh');
+  assert.ok(parsed.prompts.strengths.includes('scalable backend APIs'));
+  assert.ok(parsed.skills.languages.includes('Go'));
+  assert.ok(parsed.skills.coreCs.includes('System Design'));
+  assert.equal(parsed.experiences[0].company, 'CliniChat AI');
+  assert.equal(parsed.experiences[0].startDate, 'Jan 2024');
+  assert.equal(parsed.experiences[0].endDate, 'Jun 2024');
+  assert.equal(parsed.education.college.score, '8.9 CGPA');
+  assert.equal(parsed.education.twelfth.score, '94.5%');
+  assert.equal(parsed.openSource[0].project, 'opentelemetry-js');
 });

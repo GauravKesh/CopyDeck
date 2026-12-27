@@ -1800,6 +1800,9 @@
       try {
         showToast('Parsing resume...');
         const extractedText = await ResumeParser.extractResumeTextFromFile(file);
+        if (els.resumeTextInput) {
+          els.resumeTextInput.value = extractedText;
+        }
         const parsed = AiHelpers.parseResumeTextToProfile(extractedText);
         state.profile = AiHelpers.mergeParsedIntoProfile(state.profile, parsed);
         await persistProfileNow();
