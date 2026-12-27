@@ -529,9 +529,20 @@ test('AI helpers build context pack, analyze job descriptions, and parse resume 
     'Riya Sen',
     'riya.sen@example.com | +91 99887 76655',
     'https://linkedin.com/in/riyasen https://github.com/riyasen',
-    'Skills: Python, FastAPI, PostgreSQL, Docker',
-    'B.Tech CSE CGPA: 9.1',
-    '10th CBSE 96.2%'
+    'Education',
+    'NIT Karnataka',
+    'B.Tech in Computer Science CGPA: 9.1',
+    '10th CBSE 96.2%',
+    'Skills',
+    'Python, FastAPI, PostgreSQL, Docker, React',
+    'Experience',
+    'Software Engineer @ Acme Systems | 2023-06 - Present',
+    '- Built scalable microservices in Go and Python',
+    'Projects',
+    'Shortify | Go, Redis',
+    '- High-throughput URL shortener',
+    'Certifications',
+    'AWS Solutions Architect - Amazon Web Services'
   ].join('\n');
 
   const parsed = AI.parseResumeTextToProfile(rawResume);
@@ -541,12 +552,101 @@ test('AI helpers build context pack, analyze job descriptions, and parse resume 
   assert.equal(parsed.links.linkedin, 'https://linkedin.com/in/riyasen');
   assert.equal(parsed.links.github, 'https://github.com/riyasen');
   assert.equal(parsed.education.college.score, '9.1 CGPA');
+  assert.equal(parsed.education.college.degree, 'B.Tech');
   assert.equal(parsed.education.tenth.score, '96.2%');
-  assert.ok(parsed.skills.other.includes('Python'));
+  assert.ok(parsed.skills.languages.includes('Python'));
+  assert.ok(parsed.skills.frontend.includes('React'));
+  assert.ok(parsed.skills.backend.includes('FastAPI'));
+  assert.ok(parsed.skills.tools.includes('PostgreSQL'));
+  assert.equal(parsed.experiences.length, 1);
+  assert.equal(parsed.experiences[0].company, 'Acme Systems');
+  assert.equal(parsed.experiences[0].startDate, '2023-06');
+  assert.equal(parsed.experiences[0].endDate, 'Present');
+  assert.equal(parsed.projects.length, 1);
+  assert.equal(parsed.projects[0].name, 'Shortify');
+  assert.equal(parsed.certifications.length, 1);
+  assert.equal(parsed.certifications[0].name, 'AWS Solutions Architect');
 
   // Merge should preserve existing non-empty fields
   const existing = Core.normalizeProfile({ personal: { firstName: 'Existing' } });
   const merged = AI.mergeParsedIntoProfile(existing, parsed);
   assert.equal(merged.personal.firstName, 'Existing');
   assert.equal(merged.personal.email, 'riya.sen@example.com');
+  assert.ok(merged.skills.languages.includes('Python'));
+});
+
+test('ResumeParser extracts text from DOCX (ZIP + deflate-raw), PDF (FlateDecode), and TXT files', async () => {
+  const zlib = require('node:zlib');
+  const ResumeParser = require('../src/resume_parser.js');
+  const AI = require('../src/ai_helpers.js');
+
+  // 1. TXT file
+  const txtBuf = Buffer.from('Aarav Sharma\naarav@example.com\nhttps://github.com/aarav', 'utf8');
+  const txtOut = await ResumeParser.extractResumeTextFromBuffer(new Uint8Array(txtBuf), 'resume.txt');
+  assert.ok(txtOut.includes('aarav@example.com'));
+
+  // 2. Synthetic DOCX (ZIP with word/document.xml compressed with deflate-raw)
+  const xml =
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>Meera Nair</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>meera.nair@example.com</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t>Skills: TypeScript, React, Node.js, PostgreSQL</w:t></w:r></w:p>' +
+    '</w:body></w:document>';
+  const nameBuf = Buffer.from('word/document.xml', 'utf8');
+  const rawXmlBuf = Buffer.from(xml, 'utf8');
+  const compXmlBuf = zlib.deflateRawSync(rawXmlBuf);
+
+  const localHeader = Buffer.alloc(30 + nameBuf.length);
+  localHeader.writeUInt32LE(0x04034b50, 0);
+  localHeader.writeUInt16LE(20, 4);
+  localHeader.writeUInt16LE(8, 8); // deflate
+  localHeader.writeUInt32LE(compXmlBuf.length, 18);
+  localHeader.writeUInt32LE(rawXmlBuf.length, 22);
+  localHeader.writeUInt16LE(nameBuf.length, 26);
+  nameBuf.copy(localHeader, 30);
+
+  const cdOffset = localHeader.length + compXmlBuf.length;
+  const cdHeader = Buffer.alloc(46 + nameBuf.length);
+  cdHeader.writeUInt32LE(0x02014b50, 0);
+  cdHeader.writeUInt16LE(20, 4);
+  cdHeader.writeUInt16LE(20, 6);
+  cdHeader.writeUInt16LE(8, 10);
+  cdHeader.writeUInt32LE(compXmlBuf.length, 20);
+  cdHeader.writeUInt32LE(rawXmlBuf.length, 24);
+  cdHeader.writeUInt16LE(nameBuf.length, 28);
+  cdHeader.writeUInt32LE(0, 42);
+  nameBuf.copy(cdHeader, 46);
+
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cdHeader.length, 12);
+  eocd.writeUInt32LE(cdOffset, 16);
+
+  const docxBuf = Buffer.concat([localHeader, compXmlBuf, cdHeader, eocd]);
+  const docxText = await ResumeParser.extractResumeTextFromBuffer(new Uint8Array(docxBuf), 'cv.docx');
+  const docxProfile = AI.parseResumeTextToProfile(docxText);
+  assert.equal(docxProfile.personal.firstName, 'Meera');
+  assert.equal(docxProfile.personal.email, 'meera.nair@example.com');
+  assert.ok(docxProfile.skills.frontend.includes('React'));
+
+  // 3. Synthetic FlateDecode PDF
+  const pdfStreamContent = Buffer.from(
+    'BT /F1 12 Tf 72 720 Td (Kabir Verma) Tj T* (kabir@example.com) Tj T* (Skills: Go, Docker, Kubernetes) Tj ET',
+    'latin1'
+  );
+  const compPdfStream = zlib.deflateSync(pdfStreamContent);
+  const pdfBytes = Buffer.concat([
+    Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Length ${compPdfStream.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+    compPdfStream,
+    Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1')
+  ]);
+  const pdfText = await ResumeParser.extractResumeTextFromBuffer(new Uint8Array(pdfBytes), 'resume.pdf');
+  const pdfProfile = AI.parseResumeTextToProfile(pdfText);
+  assert.equal(pdfProfile.personal.firstName, 'Kabir');
+  assert.equal(pdfProfile.personal.email, 'kabir@example.com');
+  assert.ok(pdfProfile.skills.languages.includes('Go'));
+  assert.ok(pdfProfile.skills.tools.includes('Docker'));
 });

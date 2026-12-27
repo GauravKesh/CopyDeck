@@ -4,6 +4,7 @@
   const Core = globalThis.MyDataCore;
   const Storage = globalThis.MyDataStorage;
   const Autofill = globalThis.CopyDeckAutofill;
+  const ResumeParser = globalThis.CopyDeckResumeParser;
   const AiHelpers = globalThis.CopyDeckAI;
 
   const state = {
@@ -69,6 +70,7 @@
     els.emptySubtitle = $('emptySubtitle');
     els.emptyActions = $('emptyActions');
     els.emptyGoEditBtn = $('emptyGoEditBtn');
+    els.emptyUploadResumeBtn = $('emptyUploadResumeBtn');
     els.emptyImportBtn = $('emptyImportBtn');
     els.emptyLoadSampleBtn = $('emptyLoadSampleBtn');
     els.saveStatus = $('saveStatus');
@@ -1789,6 +1791,29 @@
       showToast('Parsed & filled empty profile fields');
     });
 
+    $('uploadResumeBtn').addEventListener('click', () => $('resumeFileInput').click());
+    $('backupUploadResumeBtn').addEventListener('click', () => $('resumeFileInput').click());
+
+    $('resumeFileInput').addEventListener('change', async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file || !ResumeParser || !AiHelpers) return;
+      try {
+        showToast('Parsing resume...');
+        const extractedText = await ResumeParser.extractResumeTextFromFile(file);
+        const parsed = AiHelpers.parseResumeTextToProfile(extractedText);
+        state.profile = AiHelpers.mergeParsedIntoProfile(state.profile, parsed);
+        await persistProfileNow();
+        renderAllEditors();
+        renderIndex();
+        const total = Core.buildUniversalIndex(state.profile, getRenderContext()).length;
+        showToast(`Resume parsed (${total} items indexed)`);
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Could not parse resume file', true);
+      } finally {
+        ev.target.value = '';
+      }
+    });
+
     els.dateFormatSelect.addEventListener('change', async () => {
       state.dateFormat = await Storage.saveDateFormat(els.dateFormatSelect.value);
       updateContextIndicator();
@@ -1892,6 +1917,7 @@
     });
 
     els.emptyGoEditBtn.addEventListener('click', () => setMode('edit'));
+    els.emptyUploadResumeBtn.addEventListener('click', () => $('resumeFileInput').click());
     els.emptyImportBtn.addEventListener('click', () => $('importJsonInput').click());
     els.emptyLoadSampleBtn.addEventListener('click', async () => {
       state.profile = Core.createSampleProfile();

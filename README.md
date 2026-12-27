@@ -27,7 +27,7 @@ CopyDeck is a simple, offline Chrome extension that keeps your personal, educati
 
 ## How It Works
 
-1. **Add your details once** — Open the **Edit** tab (or click `↗` for full-screen editing). Your changes save automatically.
+1. **Add your details once** — Upload your resume (`.pdf`, `.docx`, or `.txt`) to auto-fill your profile, or open the **Edit** tab (or click `↗` for full-screen editing). Your changes save automatically.
    - *Prefer Excel or Google Sheets?* Click **Empty Excel / CSV Template** (or **Empty JSON Template**) under **Backup, Templates & Security**, fill it out on your computer, and click **Import JSON / CSV**.
 2. **Copy anytime** — Click the CopyDeck icon, type what you need, and click **Copy** (or press **`1`–`9`** on your keyboard).
 3. **Fill faster**:

@@ -176,6 +176,9 @@
               <button type="button" class="btn btn-sm btn-primary" id="parseResumeBtn">
                 Parse &amp; Fill Empty Fields
               </button>
+              <button type="button" class="btn btn-sm btn-secondary" id="uploadResumeBtn">
+                Upload .pdf / .docx / .txt
+              </button>
             </div>
           </div>
         </div>
@@ -224,7 +227,8 @@
           Save your details once and copy them into any job form in one click.
         </p>
         <div class="empty-actions" id="emptyActions">
-          <button type="button" class="btn btn-primary" id="emptyGoEditBtn">Add My Data</button>
+          <button type="button" class="btn btn-primary" id="emptyUploadResumeBtn">Upload Resume</button>
+          <button type="button" class="btn btn-secondary" id="emptyGoEditBtn">Add Manually</button>
           <button type="button" class="btn btn-secondary" id="emptyImportBtn">Import JSON / CSV</button>
           <button type="button" class="btn btn-secondary" id="emptyLoadSampleBtn">Load Sample</button>
         </div>
@@ -595,6 +599,7 @@
             Download an empty JSON or Excel/CSV template, or encrypt your backup with AES-256-GCM before saving to the cloud.
           </p>
           <div class="backup-actions">
+            <button type="button" class="btn btn-secondary" id="backupUploadResumeBtn">Upload Resume (.pdf / .docx / .txt)</button>
             <button type="button" class="btn btn-secondary" id="templateJsonBtn">Empty JSON Template</button>
             <button type="button" class="btn btn-secondary" id="templateCsvBtn">Empty Excel / CSV Template</button>
           </div>
@@ -658,12 +663,19 @@
       </div>
     </main>
 
+    <input
+      type="file"
+      id="resumeFileInput"
+      accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+      hidden
+    />
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
 
   <script src="schema.js"></script>
   <script src="crypto.js"></script>
   <script src="autofill.js"></script>
+  <script src="resume_parser.js"></script>
   <script src="ai_helpers.js"></script>
   <script src="storage.js"></script>
   <script src="popup.js"></script>
