@@ -359,7 +359,7 @@
     let current = 'header';
     const headingPatterns = [
       { key: 'summary', re: /^(?:professional\s+)?(?:summary|profile|objective|about(?:\s+me)?|bio)$/i },
-      { key: 'experience', re: /^(?:work\s+|professional\s+|industry\s+)?(?:experience|employment(?:\s+history)?|internships?)$/i },
+      { key: 'experience', re: /^(?:(?:work|professional|industry|relevant|engineering|technical|internship)\s+)*(?:experience|employment(?:\s+history)?|work\s+history|internships?)(?:\s*(?:&|\/|and)\s*internships?)?$/i },
       { key: 'education', re: /^(?:education(?:al)?(?:\s+background)?|academics?|qualifications?)$/i },
       { key: 'skills', re: /^(?:technical\s+)?(?:skills(?:\s*&\s*(?:technologies|tools))?|core\s+competencies|tech\s+stack|technologies)$/i },
       { key: 'projects', re: /^(?:personal\s+|key\s+|academic\s+|featured\s+)?projects?$/i },
@@ -380,6 +380,9 @@
         }
       }
       if (matchedKey) {
+        if (matchedKey === 'experience' && sections.experience && sections.experience.length > 0) {
+          sections.experience.push('__CD_SECTION_BREAK__');
+        }
         current = matchedKey;
         if (!sections[current]) sections[current] = [];
         continue;
@@ -557,7 +560,9 @@
     // Education extraction (prefer Education section, fallback to full text)
     const eduLines = secMap.education && secMap.education.length > 0 ? secMap.education : lines;
     const eduText = eduLines.join('\n');
-    const dateRangeRe = /((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}|\d{4}-\d{2}|\d{4})\s*(?:-|–|—|to)\s*(Present|Current|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}|\d{4}-\d{2}|\d{4})/i;
+    const dateToken = '(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?\\s+(?:\'\\d{2}|\\d{4}|\\d{2})|\\d{1,2}\\/(?:\\d{4}|\\d{2})|\\d{4}-\\d{2}|\\d{4})';
+    const dateRangeRe = new RegExp(`(${dateToken})\\s*(?:-|–|—|to)\\s*(Present|Current|Now|Ongoing|${dateToken})`, 'i');
+    const singleDateRe = /^(?:(?:Spring|Summer|Fall|Autumn|Winter)\s+\d{4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+(?:'\d{2}|\d{4})|\d{1,2}\/\d{4}|\d{4})$/i;
 
     for (const line of eduLines) {
       const scoreMatch = line.match(/(\d{2}(?:\.\d+)?%|\d(?:\.\d+)?\s*(?:\/\s*\d+)?\s*(?:CGPA|GPA))/i);
@@ -599,52 +604,167 @@
       draft.education.college.passingDate = eduDateMatch[2].trim();
     }
 
-    // Work Experience parsing
+    // Work Experience & Internships parsing
+    const EXP_ROLE_RE = /\b(intern(?:ship)?|engineer(?:ing)?|developer|architect|manager|lead|analyst|consultant|designer|scientist|director|associate|specialist|fellow|contributor|trainee|founder|cto|ceo|sde|swe|researcher|tutor|mentor)\b/i;
+    const EXP_ORG_RE = /\b(inc\.?|ltd\.?|llc|corp\.?|pvt\.?|labs?|systems?|technologies|tech|solutions|studios?|software|ai|io|university|institute)\b/i;
+    const EXP_LOC_RE = /\b(remote|hybrid|onsite|on-site|wfh|india|usa|uk|canada|germany|singapore|bengaluru|bangalore|delhi|mumbai|hyderabad|pune|chennai|noida|gurgaon|gurugram|kolkata|san\s+francisco|new\s+york|seattle|austin|london|tokyo)\b/i;
+    const EXP_MINOR_WORDS = new Set(['of', 'and', 'the', 'for', 'in', 'on', 'at', '&', '-']);
+
+    function parseExpHeaderParts(rawHeader) {
+      const cleaned = String(rawHeader || '').replace(/^[|•·–—,;\-\s]+|[|•·–—,;\-\s]+$/g, '').trim();
+      if (!cleaned) return { role: '', company: '', location: '' };
+      const segments = cleaned.split(/\s*(?:\||—|–|\s+-\s+)\s*/).map((s) => s.trim()).filter(Boolean);
+      const first = segments[0] || '';
+      if (/\s*(?:@|\s+at\s+)\s*/i.test(first)) {
+        const atParts = first.split(/\s*(?:@|\s+at\s+)\s*/i).map((s) => s.trim()).filter(Boolean);
+        return {
+          role: atParts[0] || '',
+          company: atParts.slice(1).join(' @ ') || '',
+          location: segments.slice(1).join(', ')
+        };
+      }
+      if (segments.length === 1) {
+        if (EXP_ROLE_RE.test(first) && !EXP_ORG_RE.test(first)) {
+          return { role: first, company: '', location: '' };
+        }
+        if (EXP_LOC_RE.test(first) && !EXP_ORG_RE.test(first) && first.split(/\s+/).length <= 3) {
+          return { role: '', company: '', location: first };
+        }
+        return { role: '', company: first, location: '' };
+      }
+      const second = segments[1] || '';
+      const role0 = EXP_ROLE_RE.test(first);
+      const role1 = EXP_ROLE_RE.test(second);
+      if (role0 && !role1) {
+        return { role: first, company: second, location: segments.slice(2).join(', ') };
+      }
+      if (role1 && !role0) {
+        return { company: first, role: second, location: segments.slice(2).join(', ') };
+      }
+      if (!role0 && !role1 && EXP_LOC_RE.test(second) && !EXP_ORG_RE.test(second)) {
+        return { company: first, role: '', location: segments.slice(1).join(', ') };
+      }
+      return { role: first, company: second, location: segments.slice(2).join(', ') };
+    }
+
+    function isLikelyExpHeader(line, hasBulletsOrDesc) {
+      if (!line || line.length > 110) return false;
+      if (/^[a-z]/.test(line)) return false;
+      if (/^(?:tech\s*stack|skills?|tools?|technologies|responsibilities|achievements?|summary|environment|impact|highlights?|note)\s*:/i.test(line)) {
+        return false;
+      }
+      if (/[.!?]$/.test(line) && !/\b(?:Inc|Ltd|LLC|Corp|Pvt|Co)\.$/i.test(line)) return false;
+      if (line.includes('. ')) return false;
+      if (/(?:@|\||—|–|\s-\s|\sat\s)/i.test(line) || EXP_ROLE_RE.test(line) || EXP_ORG_RE.test(line)) {
+        return true;
+      }
+      if (!hasBulletsOrDesc) return false;
+      if ((line.match(/,/g) || []).length > 1) return false;
+      const words = line.split(/\s+/).filter(Boolean);
+      if (words.length === 0 || words.length > 6) return false;
+      return words.every((w, i) => (i > 0 && EXP_MINOR_WORDS.has(w.toLowerCase())) || /^[A-Z0-9]/.test(w));
+    }
+
     const expLines = secMap.experience || [];
     if (expLines.length > 0) {
       let currentExp = null;
+      const flushExp = () => {
+        if (!currentExp) return;
+        if (currentExp.company || currentExp.role || currentExp.startDate || currentExp.description) {
+          draft.experiences.push(currentExp);
+        }
+        currentExp = null;
+      };
+      const createExp = (parsed, startDate, endDate) => ({
+        id: `exp-${draft.experiences.length + 1}`,
+        role: parsed.role || '',
+        company: parsed.company || '',
+        startDate: startDate || '',
+        endDate: endDate || '',
+        location: parsed.location || '',
+        description: '',
+        extraFields: []
+      });
+
       expLines.forEach((line) => {
-        const isBullet = /^[•▪◦*-]\s+/.test(line);
-        const dm = dateRangeRe.exec(line);
-        if (!isBullet && dm && line.length <= 120) {
-          const rest = line.replace(dateRangeRe, '').replace(/[|•·–—-]+$/g, '').trim();
-          if (currentExp && !currentExp.startDate && !rest) {
-            currentExp.startDate = dm[1].trim();
-            currentExp.endDate = dm[2].trim();
+        if (line === '__CD_SECTION_BREAK__') {
+          flushExp();
+          return;
+        }
+        const isBullet = /^(?:[•▪◦*-]\s+|\d+[.)]\s+)/.test(line);
+        const dm = !isBullet ? dateRangeRe.exec(line) : null;
+        const hasDesc = Boolean(currentExp && currentExp.description);
+
+        if (dm && line.length <= 130) {
+          const rest = line.replace(dateRangeRe, '').replace(/[|•·–—,\-\s]+$/g, '').replace(/^[|•·–—,\-\s]+/g, '').trim();
+          const parsed = parseExpHeaderParts(rest);
+          const startDate = dm[1].trim();
+          const endDate = dm[2].trim();
+
+          if (currentExp && !currentExp.startDate && !hasDesc) {
+            const canMergeMeta =
+              !rest ||
+              (!parsed.company && !parsed.role) ||
+              (!currentExp.role && parsed.role && !parsed.company) ||
+              (!currentExp.company && parsed.company && !parsed.role);
+            if (canMergeMeta) {
+              currentExp.startDate = startDate;
+              currentExp.endDate = endDate;
+              if (!currentExp.role && parsed.role) currentExp.role = parsed.role;
+              if (!currentExp.company && parsed.company) currentExp.company = parsed.company;
+              if (!currentExp.location && parsed.location) currentExp.location = parsed.location;
+              return;
+            }
+          }
+
+          flushExp();
+          currentExp = createExp(parsed, startDate, endDate);
+          return;
+        }
+
+        if (!isBullet && currentExp && !hasDesc && !currentExp.startDate && singleDateRe.test(line.trim())) {
+          currentExp.startDate = line.trim();
+          return;
+        }
+
+        if (!isBullet && !currentExp && line.length <= 110) {
+          currentExp = createExp(parseExpHeaderParts(line), '', '');
+          return;
+        }
+
+        if (!isBullet && currentExp && !hasDesc && line.length <= 95 && (!currentExp.company || !currentExp.role)) {
+          const parsed = parseExpHeaderParts(line);
+          if (
+            (parsed.role && !currentExp.role && !parsed.company) ||
+            (parsed.company && !currentExp.company && !parsed.role) ||
+            (!parsed.role && !parsed.company && parsed.location && !currentExp.location)
+          ) {
+            if (!currentExp.role && parsed.role) currentExp.role = parsed.role;
+            if (!currentExp.company && parsed.company) currentExp.company = parsed.company;
+            if (!currentExp.location && parsed.location) currentExp.location = parsed.location;
             return;
           }
-          if (currentExp) draft.experiences.push(currentExp);
-          const parts = rest.split(/\s*(?:@|\||—|–| - | at )\s*/);
-          currentExp = {
-            id: `exp-${draft.experiences.length + 1}`,
-            role: (parts[0] || '').trim(),
-            company: (parts[1] || parts[0] || '').trim(),
-            startDate: dm[1].trim(),
-            endDate: dm[2].trim(),
-            location: '',
-            description: '',
-            extraFields: []
-          };
-        } else if (!isBullet && !currentExp && line.length <= 90) {
-          const parts = line.split(/\s*(?:@|\||—|–| - | at )\s*/);
-          currentExp = {
-            id: `exp-${draft.experiences.length + 1}`,
-            role: (parts[0] || '').trim(),
-            company: (parts[1] || parts[0] || '').trim(),
-            startDate: '',
-            endDate: '',
-            location: '',
-            description: '',
-            extraFields: []
-          };
-        } else if (currentExp) {
-          const cleanBullet = line.replace(/^[•▪◦*-]\s*/, '');
+        }
+
+        if (
+          !isBullet &&
+          currentExp &&
+          (hasDesc || Boolean(currentExp.startDate) || (Boolean(currentExp.company) && Boolean(currentExp.role))) &&
+          isLikelyExpHeader(line, hasDesc)
+        ) {
+          flushExp();
+          currentExp = createExp(parseExpHeaderParts(line), '', '');
+          return;
+        }
+
+        if (currentExp) {
+          const cleanBullet = line.replace(/^(?:[•▪◦*-]\s*|\d+[.)]\s*)/, '');
           currentExp.description = currentExp.description
             ? `${currentExp.description}\n${cleanBullet}`
             : cleanBullet;
         }
       });
-      if (currentExp) draft.experiences.push(currentExp);
+      flushExp();
     }
 
     // Projects parsing

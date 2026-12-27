@@ -710,3 +710,51 @@ test('parseResumeTextToProfile handles ALL CAPS headers, scheme-less URLs, and m
   assert.equal(parsed.education.twelfth.score, '94.5%');
   assert.equal(parsed.openSource[0].project, 'opentelemetry-js');
 });
+
+test('parseResumeTextToProfile splits multiple companies across Experience and Internships headings', () => {
+  const AI = require('../src/ai_helpers.js');
+  const resumeText = [
+    'JANE DOE',
+    'jane.doe@example.com',
+    'WORK EXPERIENCE',
+    'Software Engineer @ CliniChat AI',
+    'Jan 2024 - Present',
+    '• Built distributed API gateway',
+    'handling high traffic reliably.',
+    'Acme Labs | Bengaluru',
+    'Backend Engineering Intern | 05/2023 - 08/2023',
+    '• Implemented Redis streams queue',
+    'INTERNSHIPS',
+    'Frontend Intern @ Zomato',
+    '• Shipped React performance optimizations',
+    'Data Science Intern @ Razorpay',
+    'Summer 2022',
+    '• Built churn prediction features'
+  ].join('\n');
+
+  const parsed = AI.parseResumeTextToProfile(resumeText);
+  assert.equal(parsed.experiences.length, 4);
+
+  assert.equal(parsed.experiences[0].company, 'CliniChat AI');
+  assert.equal(parsed.experiences[0].role, 'Software Engineer');
+  assert.equal(parsed.experiences[0].startDate, 'Jan 2024');
+  assert.equal(parsed.experiences[0].endDate, 'Present');
+  assert.ok(parsed.experiences[0].description.includes('handling high traffic reliably.'));
+  assert.ok(!parsed.experiences[0].description.includes('Acme Labs'));
+
+  assert.equal(parsed.experiences[1].company, 'Acme Labs');
+  assert.equal(parsed.experiences[1].role, 'Backend Engineering Intern');
+  assert.equal(parsed.experiences[1].location, 'Bengaluru');
+  assert.equal(parsed.experiences[1].startDate, '05/2023');
+  assert.equal(parsed.experiences[1].endDate, '08/2023');
+  assert.ok(parsed.experiences[1].description.includes('Redis streams queue'));
+
+  assert.equal(parsed.experiences[2].company, 'Zomato');
+  assert.equal(parsed.experiences[2].role, 'Frontend Intern');
+  assert.ok(parsed.experiences[2].description.includes('React performance optimizations'));
+
+  assert.equal(parsed.experiences[3].company, 'Razorpay');
+  assert.equal(parsed.experiences[3].role, 'Data Science Intern');
+  assert.equal(parsed.experiences[3].startDate, 'Summer 2022');
+  assert.ok(parsed.experiences[3].description.includes('churn prediction features'));
+});
