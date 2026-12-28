@@ -1,13 +1,19 @@
-# Contributing to MyData
+# Contributing to CopyDeck
 
-Thank you for helping improve **MyData**! This project is intentionally lightweight, privacy-first, and dependency-free.
+Thank you for helping improve **CopyDeck**! This project is intentionally lightweight, privacy-first, and dependency-free.
+
+> **Branch Policy:** Always branch from **`dev`** and open all Pull Requests against **`dev`** (never directly into `main`).
 
 ## Architecture
 
-- `manifest.json` — Chrome Extension Manifest V3 configuration (`storage` permission only).
-- `src/schema.js` — Pure profile schema, normalization/migration, template rendering, Universal Index builder, and search filtering (`MyDataCore`).
-- `src/storage.js` — Local persistence (`chrome.storage.local` with `localStorage` fallback) and JSON backup import/export (`MyDataStorage`).
-- `src/popup.html` / `src/popup.css` / `src/popup.js` — Universal Index popup, full-tab editor, light/dark themes, and clipboard copy UI.
+- `manifest.json` — Chrome Extension Manifest V3 configuration (`storage`, `contextMenus`, `activeTab`, `scripting`).
+- `src/schema.js` — Profile schema, normalization/migration, template rendering, Universal Index builder, and synonym search (`MyDataCore`).
+- `src/crypto.js` — Web Crypto `AES-256-GCM` & `PBKDF2-SHA256` encrypted backup module (`CopyDeckCrypto`).
+- `src/storage.js` — Local multi-profile persistence (`chrome.storage.local` with `localStorage` fallback), JSON/CSV serialization, and custom-key organizer (`MyDataStorage`).
+- `src/autofill.js` — Form field matcher and webpage / Google Forms autofill injector (`CopyDeckAutofill`).
+- `src/ai_helpers.js` — Offline AI Context Pack builder and job description keyword matcher (`CopyDeckAiHelpers`).
+- `src/background.js` — Context menu registration (`CopyDeck — Paste Field`) and active-field insertion handler.
+- `src/popup.html` / `src/popup.css` / `src/popup.js` — Universal Index popup (`500px`), full-tab editor, expanded grid view, light/dark themes, and clipboard copy UI.
 - `tests/schema.test.js` — Node built-in test suite (`node:test`).
 
 ## Development Setup
@@ -34,7 +40,8 @@ npm run check
 
 ## Submitting a Pull Request
 
-1. Fork the repo and create a focused branch.
-2. Run `npm test` and `npm run check` and confirm all checks pass.
-3. Reload the unpacked extension in Chrome and verify both the popup (`452px`) and full-tab (`?full=1`) views in Light and Dark themes.
-4. Open a pull request describing what changed and why.
+1. Fork the repo and sync the `dev` branch (`git checkout dev && git pull origin dev`).
+2. Create a focused feature/fix branch from `dev` (`git checkout -b feat/my-change`).
+3. Run `npm test`, `npm run check`, and `npm run package` and confirm all checks pass.
+4. Reload the unpacked extension in Chrome and verify the popup (`500px`), full-tab (`?full=1`), and expanded grid views in both Light and Dark themes.
+5. Push your branch to your fork and open a Pull Request targeting the **`dev`** branch (**do not open PRs directly into `main`**).

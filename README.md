@@ -165,5 +165,6 @@ Pushing a version tag matching `v*` (e.g., `git tag -a v1.1.0 -m "Release v1.1.0
 
 ## Contributing & License
 
-- Contributions and bug reports are welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Pull Requests target `dev`**: All contributions must be branched from and submitted as a Pull Request to the **`dev`** branch (not `main`).
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, coding guidelines, and PR steps.
 - Licensed under the [MIT License](LICENSE).
