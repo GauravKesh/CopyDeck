@@ -47,7 +47,10 @@
     els.themeToggleBtn = $('themeToggleBtn');
     els.openFullBtn = $('openFullBtn');
     els.expandLayoutBtn = $('expandLayoutBtn');
+    els.topbarSearchSlot = $('topbarSearchSlot');
     els.indexView = $('indexView');
+    els.searchPanel = $('searchPanel');
+    els.searchRow = $('searchRow');
     els.editView = $('editView');
     els.appliedView = $('appliedView');
     els.indexCount = $('indexCount');
@@ -316,6 +319,27 @@
     setActiveSectionNav(activeId);
   }
 
+  function syncSearchPlacement() {
+    if (!els.searchRow || !els.searchPanel || !els.topbarSearchSlot) return;
+    const isFull = document.body.classList.contains('full-mode');
+    const shouldMoveToHeader =
+      isFull && state.activeMode === 'index' && window.innerWidth >= 820;
+    const wasFocused = document.activeElement === els.searchInput;
+    const targetParent = shouldMoveToHeader ? els.topbarSearchSlot : els.searchPanel;
+
+    if (els.searchRow.parentElement !== targetParent) {
+      if (shouldMoveToHeader) {
+        targetParent.appendChild(els.searchRow);
+      } else {
+        targetParent.prepend(els.searchRow);
+      }
+      if (wasFocused) {
+        els.searchInput.focus();
+      }
+    }
+    document.body.classList.toggle('search-in-header', shouldMoveToHeader);
+  }
+
   function setMode(mode) {
     state.activeMode = mode === 'edit' || mode === 'applied' ? mode : 'index';
     const isIndex = state.activeMode === 'index';
@@ -332,6 +356,7 @@
     els.indexView.classList.toggle('active', isIndex);
     els.editView.classList.toggle('active', isEdit);
     els.appliedView.classList.toggle('active', isApplied);
+    syncSearchPlacement();
 
     if (isIndex) {
       renderIndex();
@@ -2299,6 +2324,7 @@
 
     els.profileForm.addEventListener('scroll', updateScrollspy, { passive: true });
     window.addEventListener('scroll', updateScrollspy, { passive: true });
+    window.addEventListener('resize', syncSearchPlacement, { passive: true });
 
     els.themeToggleBtn.addEventListener('click', () => {
       const currentEffective = resolveEffectiveTheme(state.theme);
@@ -2749,6 +2775,7 @@
         ? 'Return to single-column layout'
         : 'Expand to full-page grid view';
     }
+    syncSearchPlacement();
   }
 
   async function init() {

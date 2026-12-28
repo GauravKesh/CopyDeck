@@ -2004,3 +2004,51 @@ body.full-mode.wide-view #profileForm .form-section:not(#sec-profiles) {
   break-inside: avoid;
   page-break-inside: avoid;
 }
+
+.topbar-search-slot {
+  display: none;
+}
+
+body.full-mode.search-in-header .topbar-search-slot {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  max-width: 480px;
+  margin: 0 8px;
+}
+
+body.full-mode.search-in-header .topbar-search-slot .search-row {
+  width: 100%;
+}
+
+body.full-mode.search-in-header .topbar-search-slot .search-input {
+  height: 30px;
+  background: var(--surface-subtle);
+  box-shadow: none;
+}
+
+body.full-mode.search-in-header .topbar-search-slot .search-input:focus {
+  background: var(--surface);
+  box-shadow: 0 0 0 2.5px var(--accent-soft);
+}
+
+body.full-mode.search-in-header .topbar-search-slot .action-pill-group {
+  height: 30px;
+  background: var(--surface-subtle);
+  box-shadow: none;
+  padding: 2px;
+}
+
+body.full-mode.search-in-header .topbar-search-slot .icon-action-btn {
+  width: 26px;
+  height: 26px;
+}
+
+body.full-mode.search-in-header .search-panel {
+  padding: 6px 14px 4px;
+}
+
+body.full-mode.search-in-header .category-chips {
+  padding: 2px 0;
+}
