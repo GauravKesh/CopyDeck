@@ -4,6 +4,9 @@
 
 CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your personal, education, work experience, skills, links, and application answers locally in a searchable **Universal Index** — ready to copy in one click, autofill into forms, or paste from the right-click menu.
 
+[![Download Latest Release](https://img.shields.io/badge/Download-Releases_Page-007aff?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/GauravKesh/CopyDeck/releases)
+[![Latest Release](https://img.shields.io/github/v/release/GauravKesh/CopyDeck?style=for-the-badge&color=34c759&label=Latest)](https://github.com/GauravKesh/CopyDeck/releases/latest)
+
 ---
 
 ## Table of Contents
