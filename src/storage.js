@@ -235,7 +235,7 @@
     try {
       parsed = JSON.parse(jsonText);
     } catch {
-      throw new Error('Invalid JSON file. Please select a valid MyData backup JSON.');
+      throw new Error('Invalid JSON. Please provide a valid CopyDeck JSON object.');
     }
     const candidate =
       parsed && typeof parsed === 'object' && parsed.profile && typeof parsed.profile === 'object'

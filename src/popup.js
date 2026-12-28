@@ -71,10 +71,20 @@
     els.emptyActions = $('emptyActions');
     els.emptyGoEditBtn = $('emptyGoEditBtn');
     els.emptyUploadResumeBtn = $('emptyUploadResumeBtn');
+    els.emptyPasteJsonBtn = $('emptyPasteJsonBtn');
     els.emptyImportBtn = $('emptyImportBtn');
     els.emptyLoadSampleBtn = $('emptyLoadSampleBtn');
     els.saveStatus = $('saveStatus');
+    els.editMoreWrap = $('editMoreWrap');
+    els.editMoreBtn = $('editMoreBtn');
+    els.editMoreMenu = $('editMoreMenu');
     els.profileForm = $('profileForm');
+    els.jsonEditorPane = $('jsonEditorPane');
+    els.jsonEditorTitle = $('jsonEditorTitle');
+    els.jsonEditorHint = $('jsonEditorHint');
+    els.jsonEditorInput = $('jsonEditorInput');
+    els.jsonEditorError = $('jsonEditorError');
+    els.jsonApplyBtn = $('jsonApplyBtn');
     els.otherLinksList = $('otherLinksList');
     els.educationList = $('educationList');
     els.experiencesList = $('experiencesList');
@@ -100,20 +110,33 @@
     }, 1700);
   }
 
+  async function writeClipboardText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+
+  async function copyRawWithToast(text, successMessage) {
+    try {
+      await writeClipboardText(text);
+      showToast(successMessage);
+    } catch {
+      showToast('Failed to copy to clipboard', true);
+    }
+  }
+
   async function copyText(text, entryId, label) {
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
-      }
+      await writeClipboardText(text);
       state.copiedId = entryId;
       renderIndexList();
       showToast(`Copied "${label}"`);
@@ -251,6 +274,80 @@
       updateIndexCount();
       renderAppliedLog();
     }
+  }
+
+  function closeMoreMenu() {
+    if (els.editMoreMenu) els.editMoreMenu.classList.add('hidden');
+    if (els.editMoreBtn) els.editMoreBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function setJsonEditorError(message) {
+    if (!els.jsonEditorError) return;
+    if (message) {
+      els.jsonEditorError.textContent = message;
+      els.jsonEditorError.classList.remove('hidden');
+    } else {
+      els.jsonEditorError.textContent = '';
+      els.jsonEditorError.classList.add('hidden');
+    }
+  }
+
+  function openJsonEditor({ empty = false } = {}) {
+    closeMoreMenu();
+    if (state.activeMode !== 'edit') {
+      setMode('edit');
+    }
+    els.profileForm.classList.add('hidden');
+    els.jsonEditorPane.classList.remove('hidden');
+    setJsonEditorError('');
+
+    if (empty) {
+      els.jsonEditorTitle.textContent = 'Paste & Import JSON';
+      els.jsonEditorHint.textContent =
+        'Paste CopyDeck backup JSON, an empty template JSON, or any custom JSON object, then click Import JSON.';
+      els.jsonApplyBtn.textContent = 'Import JSON';
+      els.jsonEditorInput.value = '';
+    } else {
+      els.jsonEditorTitle.textContent = 'Edit as JSON';
+      els.jsonEditorHint.textContent =
+        'Edit your profile JSON directly, copy/format it, or paste JSON and click Apply & Save JSON.';
+      els.jsonApplyBtn.textContent = 'Apply & Save JSON';
+      els.jsonEditorInput.value = Storage.serializeExport(state.profile);
+    }
+
+    els.jsonEditorInput.focus();
+    if (empty) {
+      els.jsonEditorInput.setSelectionRange(0, 0);
+    }
+  }
+
+  function closeJsonEditor() {
+    if (!els.jsonEditorPane || els.jsonEditorPane.classList.contains('hidden')) return;
+    els.jsonEditorPane.classList.add('hidden');
+    els.profileForm.classList.remove('hidden');
+    setJsonEditorError('');
+    updateScrollspy();
+  }
+
+  async function importProfileText(text, fileName) {
+    let imported;
+    if (Storage.isEncryptedJson(text)) {
+      const passInput = $('backupPassphrase');
+      let passphrase = passInput ? passInput.value : '';
+      if (!passphrase) {
+        passphrase = window.prompt('Enter passphrase to decrypt this CopyDeck backup:') || '';
+      }
+      imported = await Storage.parseEncryptedJson(text, passphrase);
+    } else if (fileName) {
+      imported = Storage.parseImportedFile(text, fileName);
+    } else {
+      imported = Storage.parseImportedJson(text);
+    }
+    state.profile = imported;
+    await persistProfileNow();
+    renderAllEditors();
+    renderIndex();
+    return imported;
   }
 
   function openFullView() {
@@ -1663,9 +1760,19 @@
   /* ================= EVENTS & INITIALIZATION ================= */
 
   function bindGlobalListeners() {
-    els.tabIndexBtn.addEventListener('click', () => setMode('index'));
-    els.tabEditBtn.addEventListener('click', () => setMode('edit'));
-    els.tabAppliedBtn.addEventListener('click', () => setMode('applied'));
+    els.tabIndexBtn.addEventListener('click', () => {
+      closeMoreMenu();
+      setMode('index');
+    });
+    els.tabEditBtn.addEventListener('click', () => {
+      closeMoreMenu();
+      closeJsonEditor();
+      setMode('edit');
+    });
+    els.tabAppliedBtn.addEventListener('click', () => {
+      closeMoreMenu();
+      setMode('applied');
+    });
     els.openFullBtn.addEventListener('click', openFullView);
 
     els.profileSelect.addEventListener('change', async () => {
@@ -1861,12 +1968,43 @@
     document.querySelectorAll('#sectionJumps .jump-link').forEach((link) => {
       link.addEventListener('click', (ev) => {
         ev.preventDefault();
+        closeJsonEditor();
         const sectionId = link.getAttribute('data-section');
         const target = sectionId ? $(sectionId) : null;
         if (!target) return;
         setActiveSectionNav(sectionId);
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
+    });
+
+    els.editMoreBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const willOpen = els.editMoreMenu.classList.contains('hidden');
+      els.editMoreMenu.classList.toggle('hidden', !willOpen);
+      els.editMoreBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    document.addEventListener('click', (ev) => {
+      if (els.editMoreWrap && !els.editMoreWrap.contains(ev.target)) {
+        closeMoreMenu();
+      }
+    });
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        closeMoreMenu();
+      }
+    });
+
+    $('moreEditJsonBtn').addEventListener('click', () => openJsonEditor({ empty: false }));
+    $('morePasteJsonBtn').addEventListener('click', () => openJsonEditor({ empty: true }));
+    $('moreCopyJsonBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      copyRawWithToast(Storage.serializeExport(state.profile), 'Copied profile JSON');
+    });
+    $('moreCopyTemplateJsonBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      copyRawWithToast(Storage.serializeTemplateJson(), 'Copied empty JSON template');
     });
 
     els.profileForm.addEventListener('scroll', updateScrollspy, { passive: true });
@@ -1919,8 +2057,12 @@
       renderIndexList();
     });
 
-    els.emptyGoEditBtn.addEventListener('click', () => setMode('edit'));
+    els.emptyGoEditBtn.addEventListener('click', () => {
+      closeJsonEditor();
+      setMode('edit');
+    });
     els.emptyUploadResumeBtn.addEventListener('click', () => $('resumeFileInput').click());
+    els.emptyPasteJsonBtn.addEventListener('click', () => openJsonEditor({ empty: true }));
     els.emptyImportBtn.addEventListener('click', () => $('importJsonInput').click());
     els.emptyLoadSampleBtn.addEventListener('click', async () => {
       state.profile = Core.createSampleProfile();
@@ -2099,6 +2241,106 @@
       showToast('Exported Excel/CSV backup');
     });
 
+    $('copyJsonBtn').addEventListener('click', () => {
+      copyRawWithToast(Storage.serializeExport(state.profile), 'Copied profile JSON');
+    });
+
+    $('copyTemplateJsonBtn').addEventListener('click', () => {
+      copyRawWithToast(Storage.serializeTemplateJson(), 'Copied empty JSON template');
+    });
+
+    $('backupPasteJsonBtn').addEventListener('click', () => openJsonEditor({ empty: true }));
+    $('backupEditJsonBtn').addEventListener('click', () => openJsonEditor({ empty: false }));
+
+    $('closeJsonEditorBtn').addEventListener('click', closeJsonEditor);
+
+    els.jsonEditorInput.addEventListener('input', () => setJsonEditorError(''));
+
+    $('jsonCopyBtn').addEventListener('click', () => {
+      const content = els.jsonEditorInput.value.trim()
+        ? els.jsonEditorInput.value
+        : Storage.serializeExport(state.profile);
+      copyRawWithToast(content, 'Copied JSON');
+    });
+
+    $('jsonCopyTemplateBtn').addEventListener('click', () => {
+      copyRawWithToast(Storage.serializeTemplateJson(), 'Copied empty JSON template');
+    });
+
+    $('jsonLoadCurrentBtn').addEventListener('click', () => {
+      els.jsonEditorInput.value = Storage.serializeExport(state.profile);
+      setJsonEditorError('');
+      showToast('Loaded current profile JSON');
+    });
+
+    $('jsonPasteClipboardBtn').addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const clipText = await navigator.clipboard.readText();
+          if (!clipText.trim()) {
+            showToast('Clipboard is empty', true);
+            return;
+          }
+          els.jsonEditorInput.value = clipText;
+          setJsonEditorError('');
+          showToast('Pasted JSON from clipboard');
+          return;
+        }
+      } catch {
+        // Fallback below if browser blocks clipboard read
+      }
+      els.jsonEditorInput.focus();
+      showToast('Press Ctrl+V / Cmd+V in the box to paste', true);
+    });
+
+    $('jsonFormatBtn').addEventListener('click', () => {
+      const raw = els.jsonEditorInput.value.trim();
+      if (!raw) {
+        setJsonEditorError('Nothing to format yet — paste or load JSON first.');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        els.jsonEditorInput.value = JSON.stringify(parsed, null, 2);
+        setJsonEditorError('');
+        showToast('Formatted JSON');
+      } catch (err) {
+        setJsonEditorError(`Invalid JSON syntax: ${err && err.message ? err.message : 'Unable to parse'}`);
+      }
+    });
+
+    $('jsonClearBtn').addEventListener('click', () => {
+      els.jsonEditorInput.value = '';
+      setJsonEditorError('');
+      els.jsonEditorInput.focus();
+    });
+
+    els.jsonApplyBtn.addEventListener('click', async () => {
+      const raw = els.jsonEditorInput.value.trim();
+      if (!raw) {
+        setJsonEditorError('Paste or enter JSON data before importing.');
+        showToast('Paste JSON first', true);
+        return;
+      }
+      try {
+        JSON.parse(raw);
+      } catch (err) {
+        const msg = `Invalid JSON syntax: ${err && err.message ? err.message : 'Check commas and quotes.'}`;
+        setJsonEditorError(msg);
+        showToast('Invalid JSON syntax', true);
+        return;
+      }
+      try {
+        await importProfileText(raw);
+        closeJsonEditor();
+        showToast('Imported JSON data successfully');
+      } catch (err) {
+        const msg = err && err.message ? err.message : 'Could not import JSON';
+        setJsonEditorError(msg);
+        showToast(msg, true);
+      }
+    });
+
     $('importJsonInput').addEventListener('change', async (ev) => {
       const file = ev.target.files && ev.target.files[0];
       if (!file) return;
@@ -2107,21 +2349,7 @@
           throw new Error('File exceeds 2 MB limit.');
         }
         const text = await file.text();
-        let imported;
-        if (Storage.isEncryptedJson(text)) {
-          const passInput = $('backupPassphrase');
-          let passphrase = passInput ? passInput.value : '';
-          if (!passphrase) {
-            passphrase = window.prompt('Enter passphrase to decrypt this CopyDeck backup:') || '';
-          }
-          imported = await Storage.parseEncryptedJson(text, passphrase);
-        } else {
-          imported = Storage.parseImportedFile(text, file.name);
-        }
-        state.profile = imported;
-        await persistProfileNow();
-        renderAllEditors();
-        renderIndex();
+        await importProfileText(text, file.name);
         showToast('Imported data successfully');
       } catch (err) {
         showToast(err && err.message ? err.message : 'Invalid JSON or CSV file', true);

@@ -758,3 +758,25 @@ test('parseResumeTextToProfile splits multiple companies across Experience and I
   assert.equal(parsed.experiences[3].startDate, 'Summer 2022');
   assert.ok(parsed.experiences[3].description.includes('churn prediction features'));
 });
+
+test('copy-paste JSON import accepts serialized export, unwrapped profile, and rejects invalid JSON', () => {
+  const sample = Core.createSampleProfile();
+  const exportedText = Storage.serializeExport(sample);
+  const editedObj = JSON.parse(exportedText);
+  editedObj.profile.personal.firstName = 'PastedFirst';
+  const importedWrapped = Storage.parseImportedJson(JSON.stringify(editedObj, null, 2));
+  assert.equal(importedWrapped.personal.firstName, 'PastedFirst');
+  assert.equal(importedWrapped.experiences.length, sample.experiences.length);
+
+  const importedRaw = Storage.parseImportedJson(
+    JSON.stringify({
+      personal: { firstName: 'RawUser', email: 'raw@example.com' },
+      skills: { languages: 'Go, Rust' }
+    })
+  );
+  assert.equal(importedRaw.personal.firstName, 'RawUser');
+  assert.equal(importedRaw.personal.email, 'raw@example.com');
+  assert.equal(importedRaw.skills.languages, 'Go, Rust');
+
+  assert.throws(() => Storage.parseImportedJson('{ bad json'), /Invalid JSON/);
+});

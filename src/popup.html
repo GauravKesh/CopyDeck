@@ -228,6 +228,7 @@
         </p>
         <div class="empty-actions" id="emptyActions">
           <button type="button" class="btn btn-primary hidden" id="emptyUploadResumeBtn" disabled aria-hidden="true">Upload Resume</button>
+          <button type="button" class="btn btn-primary" id="emptyPasteJsonBtn">Paste JSON</button>
           <button type="button" class="btn btn-secondary" id="emptyGoEditBtn">Add Manually</button>
           <button type="button" class="btn btn-secondary" id="emptyImportBtn">Import JSON / CSV</button>
           <button type="button" class="btn btn-secondary" id="emptyLoadSampleBtn">Load Sample</button>
@@ -240,7 +241,35 @@
       <aside class="edit-toolbar" aria-label="Profile sections">
         <div class="edit-nav-header">
           <span class="edit-nav-title">Sections</span>
-          <span class="save-status" id="saveStatus">Saved</span>
+          <div class="edit-nav-tools">
+            <span class="save-status" id="saveStatus">Saved</span>
+            <div class="more-menu-wrap" id="editMoreWrap">
+              <button
+                type="button"
+                class="more-menu-btn"
+                id="editMoreBtn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="More edit and JSON options"
+              >
+                More ▾
+              </button>
+              <div class="more-menu hidden" id="editMoreMenu" role="menu">
+                <button type="button" class="more-menu-item" id="moreEditJsonBtn" role="menuitem">
+                  Edit as JSON
+                </button>
+                <button type="button" class="more-menu-item" id="morePasteJsonBtn" role="menuitem">
+                  Paste JSON to Import
+                </button>
+                <button type="button" class="more-menu-item" id="moreCopyJsonBtn" role="menuitem">
+                  Copy Profile JSON
+                </button>
+                <button type="button" class="more-menu-item" id="moreCopyTemplateJsonBtn" role="menuitem">
+                  Copy Empty JSON Template
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
         <nav class="section-jumps" id="sectionJumps">
           <a href="#sec-profiles" class="jump-link active" data-section="sec-profiles">
@@ -596,10 +625,12 @@
             <h2>Backup, Templates &amp; Security</h2>
           </div>
           <p class="section-hint">
-            Download an empty JSON or Excel/CSV template, or encrypt your backup with AES-256-GCM before saving to the cloud.
+            Copy, paste, or download JSON and Excel/CSV backups, edit raw JSON, or encrypt with AES-256-GCM.
           </p>
           <div class="backup-actions">
             <button type="button" class="btn btn-secondary hidden" id="backupUploadResumeBtn" disabled aria-hidden="true">Upload Resume (.pdf / .docx / .txt)</button>
+            <button type="button" class="btn btn-secondary" id="copyJsonBtn">Copy JSON</button>
+            <button type="button" class="btn btn-secondary" id="copyTemplateJsonBtn">Copy Empty JSON</button>
             <button type="button" class="btn btn-secondary" id="templateJsonBtn">Empty JSON Template</button>
             <button type="button" class="btn btn-secondary" id="templateCsvBtn">Empty Excel / CSV Template</button>
           </div>
@@ -613,10 +644,12 @@
             />
           </div>
           <div class="backup-actions">
+            <button type="button" class="btn btn-primary" id="backupPasteJsonBtn">Paste JSON</button>
+            <button type="button" class="btn btn-secondary" id="backupEditJsonBtn">Edit as JSON</button>
             <button type="button" class="btn btn-secondary" id="exportJsonBtn">Export JSON</button>
             <button type="button" class="btn btn-secondary" id="exportEncryptedBtn">Export Encrypted JSON</button>
             <button type="button" class="btn btn-secondary" id="exportCsvBtn">Export Excel / CSV</button>
-            <label class="btn btn-primary file-label">
+            <label class="btn btn-secondary file-label">
               Import JSON / CSV
               <input
                 type="file"
@@ -630,6 +663,38 @@
           </div>
         </section>
       </form>
+
+      <section class="json-editor-pane hidden" id="jsonEditorPane" aria-labelledby="jsonEditorTitle">
+        <div class="form-section json-editor-card">
+          <div class="section-header">
+            <h2 id="jsonEditorTitle">Edit as JSON</h2>
+            <button type="button" class="btn btn-sm btn-secondary" id="closeJsonEditorBtn">
+              ← Back to Form
+            </button>
+          </div>
+          <p class="section-hint" id="jsonEditorHint">
+            Copy your profile JSON, paste any CopyDeck or custom JSON below, or edit directly and click Apply &amp; Import JSON.
+          </p>
+          <div class="json-editor-toolbar">
+            <button type="button" class="btn btn-sm btn-secondary" id="jsonCopyBtn">Copy JSON</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="jsonCopyTemplateBtn">Copy Empty JSON</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="jsonLoadCurrentBtn">Load Current</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="jsonPasteClipboardBtn">Paste</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="jsonFormatBtn">Format</button>
+          </div>
+          <textarea
+            id="jsonEditorInput"
+            class="json-editor-textarea"
+            spellcheck="false"
+            placeholder="Paste CopyDeck JSON or any custom JSON object here..."
+          ></textarea>
+          <div id="jsonEditorError" class="json-editor-error hidden" role="alert"></div>
+          <div class="json-editor-footer">
+            <button type="button" class="btn btn-secondary" id="jsonClearBtn">Clear</button>
+            <button type="button" class="btn btn-primary" id="jsonApplyBtn">Apply &amp; Import JSON</button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- APPLIED LOG VIEW -->
