@@ -32,12 +32,18 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 
 ## Quick Install (30 Seconds)
 
-1. Download **`copydeck-extension.zip`** from the [Releases](../../releases) page and unzip it (or clone this repository).
+### For Users (Recommended)
+1. Download **`copydeck-extension.zip`** from the [Releases](../../releases) page (built from stable **`main`** releases) and unzip it.
+   - Or clone the stable branch directly: `git clone -b main https://github.com/GauravKesh/CopyDeck.git`
 2. Open **`chrome://extensions`** in Chrome, Brave, Arc, or Edge.
 3. Turn on **Developer mode** in the top-right corner.
 4. Click **Load unpacked** and select the unzipped folder containing `manifest.json`.
 
-> **Updating from an older version:** Replace the folder files (or load the new unzipped release) and click the **Reload (`↻`)** icon on the CopyDeck card in `chrome://extensions`.
+### For Developers
+- Clone the active development branch (**`dev`**): `git clone -b dev https://github.com/GauravKesh/CopyDeck.git`
+- Load the cloned folder as unpacked via `chrome://extensions` and click **Reload (`↻`)** after local edits.
+
+> **Updating from an older version:** Replace the folder files (or download the latest `.zip` from [Releases](../../releases)) and click the **Reload (`↻`)** icon on the CopyDeck card in `chrome://extensions`.
 
 ---
 
@@ -153,13 +159,16 @@ See [SECURITY.md](SECURITY.md) for more details.
 
 Requires **Node.js 20+**. Zero `npm install` packages needed.
 
+- **`main` branch**: Stable production releases only (protected — merges happen via PR from `dev`).
+- **`dev` branch**: Active development branch — all developer clones, feature branches, and Pull Requests belong here.
+
 ```bash
 npm test      # Run all unit tests (node --test)
 npm run check # Syntax-check all files in src/
 npm run package # Create dist/copydeck-extension-v<version>.zip and dist/copydeck-extension.zip
 ```
 
-Pushing a version tag matching `v*` (e.g., `git tag -a v1.1.0 -m "Release v1.1.0" && git push origin v1.1.0`) automatically runs tests, packages the `.zip` artifacts, and publishes a GitHub Release via [.github/workflows/release.yml](.github/workflows/release.yml).
+Releases are tagged and published from **`main`**. Pushing a version tag matching `v*` (e.g., `git tag -a v1.1.0 -m "Release v1.1.0" && git push origin v1.1.0`) automatically runs tests, packages the `.zip` artifacts, and publishes a GitHub Release via [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ---
 
