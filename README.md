@@ -2,75 +2,168 @@
 
 **Stop typing the same details on every job form.**
 
-CopyDeck is a simple, offline Chrome extension that keeps your personal, education, work, and application details in one place so you can search, copy, or fill forms in seconds.
+CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your personal, education, work experience, skills, links, and application answers locally in a searchable **Universal Index** — ready to copy in one click, autofill into forms, or paste from the right-click menu.
+
+---
+
+## Table of Contents
+
+- [Why Use CopyDeck?](#why-use-copydeck)
+- [Quick Install (30 Seconds)](#quick-install-30-seconds)
+- [Core Features](#core-features)
+- [Keyboard Shortcuts](#keyboard-shortcuts)
+- [Data Sections & Custom Fields](#data-sections--custom-fields)
+- [JSON & Excel/CSV Import, Copy-Paste & Editing](#json--excelcsv-import-copy-paste--editing)
+- [Security & Privacy](#security--privacy)
+- [Project Structure](#project-structure)
+- [Development & Releasing](#development--releasing)
+- [Contributing & License](#contributing--license)
 
 ---
 
 ## Why Use CopyDeck?
 
-- **One-click copy** — Search anything (like `LinkedIn`, `10th`, `CGPA`, or `skills`) and copy individual fields or a whole section at once.
-- **Right-click & 1-click fill** — Right-click any text box to paste a field, or click **Fill** to populate common form fields automatically.
-- **100% private & offline** — Everything stays locally in your browser. No accounts, no tracking, and no internet connection required.
+- **Universal Search & One-Click Copy** — Search by field, synonym, or keyword (like `LinkedIn`, `10th`, `CGPA`, `cell`, or `skills`) and copy any single line or an entire section card (`Copy All`) in one click.
+- **1-Click Form Autofill & Right-Click Paste** — Click the **Fill** wand icon to populate empty form fields (including Google Forms), or right-click any text box and choose **CopyDeck — Paste Field**.
+- **100% Local & Zero Accounts** — No backend, no analytics, no internet connection required, and zero third-party runtime dependencies.
+- **Flexible Views** — Works as a compact toolbar popup, a full browser tab (`↗`), or a full-page **Expand** multi-column grid view with header search and light/dark themes.
 
 ---
 
-## Install in 30 Seconds
+## Quick Install (30 Seconds)
 
-1. Download **`copydeck-extension.zip`** from the [Releases](../../releases) page and unzip it (or clone this repo).
+1. Download **`copydeck-extension.zip`** from the [Releases](../../releases) page and unzip it (or clone this repository).
 2. Open **`chrome://extensions`** in Chrome, Brave, Arc, or Edge.
-3. Turn on **Developer mode** (top-right switch).
-4. Click **Load unpacked** and select the unzipped folder.
+3. Turn on **Developer mode** in the top-right corner.
+4. Click **Load unpacked** and select the unzipped folder containing `manifest.json`.
 
-> **Tip:** Pin CopyDeck to your toolbar or press **`Command + Shift + M`** (Mac) / **`Alt + Shift + M`** (Windows/Linux) to open it anywhere.
-
----
-
-## How It Works
-
-1. **Add your details once** — Upload your resume (`.pdf`, `.docx`, or `.txt`) to auto-fill your profile, or open the **Edit** tab (or click `↗` for full-screen editing). Your changes save automatically.
-   - *Prefer Excel or Google Sheets?* Click **Empty Excel / CSV Template** (or **Empty JSON Template**) under **Backup, Templates & Security**, fill it out on your computer, and click **Import JSON / CSV**.
-2. **Copy anytime** — Click the CopyDeck icon, type what you need, and click **Copy** (or press **`1`–`9`** on your keyboard).
-3. **Fill faster**:
-   - **Fill button**: Automatically fills common empty inputs on the current page.
-   - **AI button**: Copy an **AI Context Pack** (for ChatGPT/Claude/Gemini), check your offline **Job Description Match %**, or paste raw resume text to auto-fill your profile.
-   - **Right-click menu**: Right-click inside any form box → **CopyDeck — Paste Field**.
-   - **Target bar**: Set a Company & Role to auto-fill `{company}` and `{role}` in your *"Why I Want to Join"* answer, switch date formats (`DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`), and click **+ Log Applied** to track where you applied.
+> **Updating from an older version:** Replace the folder files (or load the new unzipped release) and click the **Reload (`↻`)** icon on the CopyDeck card in `chrome://extensions`.
 
 ---
 
-## What You Can Save
+## Core Features
 
-| Section | What's Included |
+### 1. Universal Index & Category Navigation
+- Each section (`Personal Details`, `Links`, `10th`, `12th`, `College`, `Experiences`, `Skills`, `Projects`, `Open Source`, `Certifications`, `Prompts`, `Custom Fields`) appears as a clean card where every field can be copied individually or all together via **Copy All**.
+- Filter quickly using icon category chips, pin favorite cards with the **★** button so they always appear first, and navigate smoothly with horizontal mouse-wheel scrolling.
+
+### 2. Full-Tab & Expanded Multi-Column View
+- Click the **Open in full browser tab (`↗`)** icon to edit or browse comfortably in a dedicated tab.
+- Click the **Expand** icon in full-tab mode to switch into a wide multi-column grid layout with the search bar moved right into the top header — letting you see all sections on one screen without vertical scrolling.
+
+### 3. 1-Click Autofill & Right-Click Context Menu
+- **Autofill (`Wand` icon)**: Scans the active webpage tab and fills matching empty inputs (name, email, phone, DOB, address, LinkedIn, GitHub, portfolio, college/degree/branch/CGPA, current company/role, skills, and `"Why I Want to Join"`). Supports standard `<label>`, `placeholder`, `name`/`id`, plus `aria-labelledby` / `[role="listitem"]` headings on Google Forms. Always skips hidden and password inputs.
+- **Right-Click Paste**: Right-click inside any editable field on a webpage → **CopyDeck — Paste Field** → pick any field to insert at your cursor.
+
+### 4. Multiple Profiles / Personas
+- Maintain separate profiles (e.g., `Default`, `Backend`, `Full-Stack`, `ML`) and switch anytime from the custom profile dropdown in the top bar.
+- Create (`+ New`), **Duplicate**, or **Rename** profiles using CopyDeck's themed in-app dialogs. The `Default` profile is protected against accidental deletion.
+
+### 5. Offline AI & Target Helpers
+- **AI Tools (`Sparkles` icon)**:
+  - **Copy AI Context Pack**: Copies a structured summary of your active profile to paste into ChatGPT, Claude, or Gemini when drafting tailored answers.
+  - **Job Description Match (100% Offline)**: Paste a job description or click **Scan Page JD** to check matched vs. missing technical keywords locally.
+- **Target Bar (`Target` icon)**:
+  - Set a target **Company** and **Role** to dynamically fill `{company}` and `{role}` placeholders in your `"Why I Want to Join"` prompt.
+  - Switch date formatting across cards (`YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, or full text like `01 Aug 2019`).
+  - Click **+ Log Applied** to record the current job URL, company, role, and active profile into the **Applied** tracker tab.
+
+### 6. Applied Jobs Tracker
+- Track applications across `Applied`, `Interview`, `Offer`, and `Rejected` statuses directly in the **Applied** tab and export your log anytime as CSV.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action | Where It Works |
+| :--- | :--- | :--- |
+| **`Command + Shift + M`** (Mac) / **`Alt + Shift + M`** (Win/Linux) | Open CopyDeck popup | Any browser tab |
+| **`/`** | Focus search bar | Universal Index |
+| **`1` – `9`** | Copy item #1 through #9 | Universal Index (when not typing) |
+| **`↑` / `↓`** then **`Enter`** | Highlight and copy an item | Universal Index |
+| **`Escape`** | Close open menus, drawers, or dialogs (or clear focused search) | Everywhere |
+
+---
+
+## Data Sections & Custom Fields
+
+| Section | Included Fields |
 | :--- | :--- |
-| **Personal** | Title, First / Middle / Last Name, Suffix, Auto Full Name, Email, Mobile, DOB, Address |
-| **Links** | LinkedIn, GitHub, Portfolio, X / Twitter, plus any custom links |
-| **Education** | 10th, 12th, University/College (+ extra degrees) with dates, CGPA/%, and subject marks |
-| **Work Experience** | Company, Role, Start & End Dates, Location, Description |
-| **Technical Skills** | Languages, Frontend, Backend, Frameworks, Tools/Cloud, Core CS |
-| **Projects & OSS** | Personal projects, tech stack, links, and open-source contributions |
-| **Certifications** | Certificate name, issuer, date, ID, and verification link |
-| **Prompts & Custom** | *"Why I Want to Join"*, *"What I'm Good At"*, custom Q&A, plus `+ Custom Field` in every section |
-| **Applied Tracker** | Company, Role, URL, Status (`Applied`, `Interview`, `Offer`, `Rejected`), CSV export |
-| **Backups** | Multiple profiles/personas, JSON/CSV import & export, optional AES-256 encrypted backups |
+| **Personal** | Title, First Name, Middle Name, Last Name, Suffix, Auto Full Name, Email, Mobile, Date of Birth, Full Address, City, State, Postal/ZIP, Country |
+| **Links** | LinkedIn, GitHub, Portfolio/Website, X/Twitter, plus unlimited extra links |
+| **Education** | **10th**, **12th**, **College/University**, plus unlimited additional degrees — Institution, Location, Degree/Board, Branch/Stream, Joining Date, Passing Date, CGPA/Percentage, Subject Marks |
+| **Work Experience** | Company, Role/Title, Start Date, End Date, Location, Description |
+| **Technical Skills** | Programming Languages, Frontend, Backend, Frameworks & Libraries, Tools/Databases/Cloud, Core CS, Other Skills (deduplicated automatically) |
+| **Projects** | Project Name, Tech Stack, Live URL, Repo URL, Description |
+| **Open Source** | Project, Role, PR/Repo URL, Summary |
+| **Certifications** | Name, Issuer, Issue Date, Credential ID, Verification URL |
+| **Prompts** | *"Why I Want to Join"* (`{company}`, `{role}`), *"What I'm Good At"*, plus custom Q&A prompts |
+| **Custom Fields** | Dedicated **Custom** section plus **`+ Custom Field`** buttons inside every individual section |
 
 ---
 
-## Privacy
+## JSON & Excel/CSV Import, Copy-Paste & Editing
 
-CopyDeck stores all data locally in `chrome.storage.local` and never sends your data anywhere. See [SECURITY.md](SECURITY.md) for details.
+CopyDeck makes it easy to inspect, bulk-edit, or share schemas using JSON or spreadsheets:
+
+- **Paste & Import JSON directly**: Click **Paste JSON** on the empty Index screen, under **Edit → More ▾ → Paste JSON to Import**, or in **Backup, Templates & Security** to paste JSON straight from your clipboard without saving a file first.
+- **Edit as JSON**: Open **Edit → More ▾ → Edit as JSON** (or **Backup → Edit as JSON**) to edit your whole profile in a monospace JSON editor with **Copy JSON**, **Copy Empty JSON**, **Load Current**, **Paste**, **Format**, live syntax validation, and **Apply & Save JSON**.
+- **Copy JSON / Empty Templates**: Copy your live profile JSON or an empty JSON template directly to clipboard, or download **Empty JSON Template** / **Empty Excel / CSV Template** files to fill in Excel or Google Sheets and import back.
+- **Automatic Organization of Custom Keys**: Extra keys or sections added manually to JSON or CSV imports are automatically preserved and organized into custom fields/sections rather than dropped.
+- **File Limits**: Plain or encrypted JSON/CSV imports accept files up to **2 MB**.
 
 ---
 
-## For Developers
+## Security & Privacy
 
-```bash
-npm test      # Run unit tests
-npm run check # Check JS syntax
-npm run package # Build dist/copydeck-extension.zip
+- **Local Storage Only**: All profile data lives in `chrome.storage.local` on your machine (`theme` and `wide-view` UI preferences stay local in storage).
+- **Encrypted Backups**: Click **Export Encrypted JSON** with a passphrase (4+ chars; 12+ chars recommended) to encrypt backups client-side using **AES-256-GCM** with **PBKDF2-SHA256 (250,000 iterations)** and a random salt + IV per export. Paste or upload that encrypted JSON anytime to decrypt and restore.
+- **XSS & Injection Safe**: UI rendering strictly uses `textContent` and `createElement` / `createElementNS` (no `innerHTML`, `eval`, or remote script loading).
+- **Zero External Dependencies**: Pure vanilla HTML, CSS, and JavaScript under strict Manifest V3 CSP.
+
+See [SECURITY.md](SECURITY.md) for more details.
+
+---
+
+## Project Structure
+
+```text
+├── manifest.json           # Chrome Manifest V3 configuration & permissions
+├── package.json            # Scripts for tests, syntax checks, and zip packaging
+├── icons/                  # Extension toolbar & store icons
+├── scripts/
+│   └── package.sh          # Builds dist/copydeck-extension-v<version>.zip & latest zip
+├── src/
+│   ├── schema.js           # Profile schema, index builder, synonym search, date formatting
+│   ├── crypto.js           # Web Crypto AES-256-GCM & PBKDF2-SHA256 encryption/decryption
+│   ├── storage.js          # Multi-profile storage, JSON/CSV serialization, custom-key organizer
+│   ├── autofill.js         # Field rule matcher & webpage/Google Forms autofill script
+│   ├── ai_helpers.js       # AI context pack builder & offline job description keyword matcher
+│   ├── background.js       # Extension context menu registration & active-field paste handler
+│   ├── popup.html          # Popup & full-tab UI markup
+│   ├── popup.css           # Light/dark themes, curved layout, expanded grid, modal dialog styles
+│   └── popup.js            # UI state, Universal Index, editors, JSON editor, shortcuts
+└── tests/
+    └── schema.test.js      # Node built-in unit test suite
 ```
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
+---
 
-## License
+## Development & Releasing
 
-[MIT](LICENSE)
+Requires **Node.js 20+**. Zero `npm install` packages needed.
+
+```bash
+npm test      # Run all unit tests (node --test)
+npm run check # Syntax-check all files in src/
+npm run package # Create dist/copydeck-extension-v<version>.zip and dist/copydeck-extension.zip
+```
+
+Pushing a version tag matching `v*` (e.g., `git tag -a v1.1.0 -m "Release v1.1.0" && git push origin v1.1.0`) automatically runs tests, packages the `.zip` artifacts, and publishes a GitHub Release via [.github/workflows/release.yml](.github/workflows/release.yml).
+
+---
+
+## Contributing & License
+
+- Contributions and bug reports are welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md).
+- Licensed under the [MIT License](LICENSE).
