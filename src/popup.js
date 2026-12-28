@@ -37,18 +37,21 @@
   }
 
   function cacheElements() {
-    els.profileSelect = $('profileSelect');
+    els.profileMenuWrap = $('profileMenuWrap');
+    els.profileSelectBtn = $('profileSelectBtn');
+    els.profileSelectLabel = $('profileSelectLabel');
+    els.profileMenu = $('profileMenu');
     els.tabIndexBtn = $('tabIndexBtn');
     els.tabEditBtn = $('tabEditBtn');
     els.tabAppliedBtn = $('tabAppliedBtn');
     els.themeToggleBtn = $('themeToggleBtn');
     els.openFullBtn = $('openFullBtn');
+    els.expandLayoutBtn = $('expandLayoutBtn');
     els.indexView = $('indexView');
     els.editView = $('editView');
     els.appliedView = $('appliedView');
     els.indexCount = $('indexCount');
     els.searchInput = $('searchInput');
-    els.searchKbdHint = $('searchKbdHint');
     els.clearSearchBtn = $('clearSearchBtn');
     els.fillPageBtn = $('fillPageBtn');
     els.aiToggleBtn = $('aiToggleBtn');
@@ -98,6 +101,13 @@
     els.appliedList = $('appliedList');
     els.appliedEmptyState = $('appliedEmptyState');
     els.toast = $('toast');
+    els.appDialogBackdrop = $('appDialogBackdrop');
+    els.appDialog = $('appDialog');
+    els.appDialogTitle = $('appDialogTitle');
+    els.appDialogMessage = $('appDialogMessage');
+    els.appDialogInput = $('appDialogInput');
+    els.appDialogCancelBtn = $('appDialogCancelBtn');
+    els.appDialogConfirmBtn = $('appDialogConfirmBtn');
   }
 
   function showToast(message, isError) {
@@ -178,15 +188,58 @@
     );
   }
 
+  async function selectProfileById(profileId) {
+    closeProfileMenu();
+    if (!profileId || profileId === state.profilesStore.activeProfileId) return;
+    state.profilesStore.activeProfileId = profileId;
+    await Storage.saveProfilesStore(state.profilesStore);
+    const active = getActiveProfileEntry();
+    state.profile = active.data;
+    state.focusedIndex = -1;
+    renderProfileSelect();
+    renderAllEditors();
+    renderIndex();
+    showToast(`Profile: ${active.name}`);
+  }
+
+  function isDefaultProfile(entry) {
+    return Boolean(entry && (entry.id === 'default' || String(entry.name || '').trim().toLowerCase() === 'default'));
+  }
+
   function renderProfileSelect() {
-    els.profileSelect.replaceChildren();
+    const active = getActiveProfileEntry();
+    if (els.profileSelectLabel) {
+      els.profileSelectLabel.textContent = active ? active.name : 'Default';
+    }
+    const delBtn = $('deleteProfileBtn');
+    if (delBtn) {
+      const isDef = isDefaultProfile(active);
+      delBtn.disabled = isDef;
+      delBtn.setAttribute('aria-disabled', String(isDef));
+      delBtn.title = isDef ? 'Default profile cannot be deleted' : 'Delete active profile';
+    }
+    if (!els.profileMenu) return;
+    els.profileMenu.replaceChildren();
     state.profilesStore.profiles.forEach((p) => {
-      const opt = document.createElement('option');
-      opt.value = p.id;
-      opt.textContent = p.name;
-      els.profileSelect.appendChild(opt);
+      const isActive = p.id === state.profilesStore.activeProfileId;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.role = 'option';
+      item.className = `more-menu-item profile-menu-item${isActive ? ' active' : ''}`;
+      item.setAttribute('aria-selected', String(isActive));
+
+      const check = document.createElement('span');
+      check.className = 'profile-menu-check';
+      check.textContent = '✓';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'profile-menu-name';
+      nameEl.textContent = p.name;
+
+      item.append(check, nameEl);
+      item.addEventListener('click', () => selectProfileById(p.id));
+      els.profileMenu.appendChild(item);
     });
-    els.profileSelect.value = state.profilesStore.activeProfileId;
   }
 
   function getRenderContext() {
@@ -209,9 +262,25 @@
 
   function setContextOpen(open) {
     state.contextOpen = Boolean(open);
+    if (state.contextOpen && state.aiOpen) {
+      setAiOpen(false);
+    }
     els.contextBar.classList.toggle('hidden', !state.contextOpen);
     els.contextToggleBtn.setAttribute('aria-expanded', String(state.contextOpen));
     updateContextIndicator();
+  }
+
+  function setAiOpen(open) {
+    state.aiOpen = Boolean(open);
+    if (state.aiOpen && state.contextOpen) {
+      setContextOpen(false);
+    }
+    els.aiPanel.classList.toggle('hidden', !state.aiOpen);
+    els.aiToggleBtn.classList.toggle('active', state.aiOpen);
+    els.aiToggleBtn.setAttribute('aria-expanded', String(state.aiOpen));
+    if (state.aiOpen) {
+      renderJdAnalysis();
+    }
   }
 
   function updateIndexCount() {
@@ -276,9 +345,17 @@
     }
   }
 
+  function closeDropdownMenu(menuEl, triggerBtn) {
+    if (menuEl) menuEl.classList.add('hidden');
+    if (triggerBtn) triggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
   function closeMoreMenu() {
-    if (els.editMoreMenu) els.editMoreMenu.classList.add('hidden');
-    if (els.editMoreBtn) els.editMoreBtn.setAttribute('aria-expanded', 'false');
+    closeDropdownMenu(els.editMoreMenu, els.editMoreBtn);
+  }
+
+  function closeProfileMenu() {
+    closeDropdownMenu(els.profileMenu, els.profileSelectBtn);
   }
 
   function setJsonEditorError(message) {
@@ -329,13 +406,72 @@
     updateScrollspy();
   }
 
+  let activeDialogResolve = null;
+
+  function resolveActiveDialog(result) {
+    if (!els.appDialogBackdrop) return;
+    els.appDialogBackdrop.classList.add('hidden');
+    if (activeDialogResolve) {
+      const finish = activeDialogResolve;
+      activeDialogResolve = null;
+      finish(result);
+    }
+  }
+
+  function openAppDialog({
+    title = 'Confirm',
+    message = '',
+    showInput = false,
+    inputType = 'text',
+    placeholder = '',
+    defaultValue = '',
+    confirmLabel = 'OK',
+    danger = false
+  } = {}) {
+    if (activeDialogResolve) {
+      resolveActiveDialog(showInput ? null : false);
+    }
+    els.appDialogTitle.textContent = title;
+    els.appDialogMessage.textContent = message;
+    els.appDialogMessage.classList.toggle('hidden', !message);
+
+    els.appDialogInput.type = inputType;
+    els.appDialogInput.placeholder = placeholder;
+    els.appDialogInput.value = defaultValue;
+    els.appDialogInput.classList.toggle('hidden', !showInput);
+
+    els.appDialogConfirmBtn.textContent = confirmLabel;
+    els.appDialogConfirmBtn.className = `btn btn-sm ${danger ? 'btn-danger' : 'btn-primary'}`;
+
+    els.appDialogBackdrop.classList.remove('hidden');
+
+    if (showInput) {
+      els.appDialogInput.focus();
+      els.appDialogInput.select();
+    } else {
+      els.appDialogConfirmBtn.focus();
+    }
+
+    return new Promise((resolve) => {
+      activeDialogResolve = resolve;
+    });
+  }
+
   async function importProfileText(text, fileName) {
     let imported;
     if (Storage.isEncryptedJson(text)) {
       const passInput = $('backupPassphrase');
       let passphrase = passInput ? passInput.value : '';
       if (!passphrase) {
-        passphrase = window.prompt('Enter passphrase to decrypt this CopyDeck backup:') || '';
+        passphrase =
+          (await openAppDialog({
+            title: 'Decrypt Backup',
+            message: 'Enter the passphrase to decrypt this CopyDeck backup.',
+            showInput: true,
+            inputType: 'password',
+            placeholder: 'Passphrase',
+            confirmLabel: 'Decrypt'
+          })) || '';
       }
       imported = await Storage.parseEncryptedJson(text, passphrase);
     } else if (fileName) {
@@ -361,6 +497,46 @@
 
   /* ================= UNIVERSAL INDEX RENDERING ================= */
 
+  const CATEGORY_ICON_PATHS = {
+    all: ['<rect width="7" height="7" x="3" y="3" rx="1"/>', '<rect width="7" height="7" x="14" y="3" rx="1"/>', '<rect width="7" height="7" x="14" y="14" rx="1"/>', '<rect width="7" height="7" x="3" y="14" rx="1"/>'],
+    pinned: ['<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'],
+    personal: ['<circle cx="12" cy="8" r="4"/>', '<path d="M4 20a8 8 0 0 1 16 0"/>'],
+    links: ['<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>', '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'],
+    education: ['<path d="m22 10-10-5-10 5 10 5 10-5Z"/>', '<path d="M6 12v5c3 3 9 3 12 0v-5"/>'],
+    experience: ['<rect width="20" height="14" x="2" y="7" rx="2"/>', '<path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>'],
+    skills: ['<path d="m18 16 4-4-4-4"/>', '<path d="m6 8-4 4 4 4"/>', '<path d="m14.5 4-5 16"/>'],
+    projects: ['<path d="M12 2 2 7l10 5 10-5-10-5Z"/>', '<path d="m2 17 10 5 10-5"/>', '<path d="m2 12 10 5 10-5"/>'],
+    oss: ['<circle cx="12" cy="12" r="9"/>', '<path d="M12 8v8M8 12h8"/>'],
+    certifications: ['<circle cx="12" cy="8" r="6"/>', '<path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>'],
+    prompts: ['<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'],
+    custom: ['<path d="M12 5v14M5 12h14"/>']
+  };
+
+  function createSvgFromSpecs(specs, className) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    if (className) svg.setAttribute('class', className);
+
+    for (const item of specs || []) {
+      const m = item.match(/^<(\w+)\s+([^/>]+)\s*\/?>$/);
+      if (!m) continue;
+      const node = document.createElementNS(ns, m[1]);
+      const attrs = m[2].matchAll(/([\w-]+)="([^"]*)"/g);
+      for (const a of attrs) {
+        node.setAttribute(a[1], a[2]);
+      }
+      svg.appendChild(node);
+    }
+    return svg;
+  }
+
   function renderCategoryChips(allEntries) {
     const counts = new Map();
     counts.set('all', allEntries.length);
@@ -382,14 +558,30 @@
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `chip${state.activeCategory === cat.id ? ' active' : ''}`;
-      btn.textContent = cat.id === 'all' ? `All (${count})` : `${cat.label} (${count})`;
+      const isActive = state.activeCategory === cat.id;
+      btn.className = `chip${isActive ? ' active' : ''}`;
+      btn.title = `${cat.label} (${count})`;
+      btn.setAttribute('aria-label', `${cat.label} (${count})`);
+
+      const iconSpecs = CATEGORY_ICON_PATHS[cat.id];
+      if (iconSpecs) {
+        btn.appendChild(createSvgFromSpecs(iconSpecs, 'chip-icon'));
+      }
+
+      const labelSpan = document.createElement('span');
+      const shortLabel = cat.id === 'certifications' ? 'Certs' : cat.label;
+      labelSpan.textContent = cat.id === 'all' ? `All (${count})` : shortLabel;
+      btn.appendChild(labelSpan);
+
       btn.addEventListener('click', () => {
         state.activeCategory = cat.id;
         state.focusedIndex = -1;
         renderIndex();
       });
       els.categoryChips.appendChild(btn);
+      if (isActive) {
+        btn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      }
     }
   }
 
@@ -1661,24 +1853,32 @@
     els.jdResult.appendChild(tags);
   }
 
-  async function scanActivePageJd() {
-    if (
-      typeof chrome === 'undefined' ||
-      !chrome.tabs ||
-      !chrome.tabs.query ||
-      !chrome.scripting ||
-      !chrome.scripting.executeScript
-    ) {
-      showToast('Page scan works inside Chrome extension tabs', true);
-      return;
+  async function getScriptableActiveTab(actionName) {
+    if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.tabs.query) {
+      showToast(`Load CopyDeck as a Chrome extension to use ${actionName}`, true);
+      return null;
     }
+    if (!chrome.scripting || !chrome.scripting.executeScript) {
+      showToast(`Reload CopyDeck in chrome://extensions to enable ${actionName}`, true);
+      return null;
+    }
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs && tabs[0];
+    if (!tab || !tab.id) {
+      showToast('No active browser tab found', true);
+      return null;
+    }
+    if (tab.url && /^(?:chrome|chrome-extension|edge|about):/i.test(tab.url)) {
+      showToast('Switch to a form webpage tab, then click the CopyDeck icon', true);
+      return null;
+    }
+    return tab;
+  }
+
+  async function scanActivePageJd() {
+    const tab = await getScriptableActiveTab('Scan Page JD');
+    if (!tab) return;
     try {
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const tab = tabs && tabs[0];
-      if (!tab || !tab.id) {
-        showToast('No active browser tab found', true);
-        return;
-      }
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: () => (document.body ? document.body.innerText.slice(0, 20000) : '')
@@ -1697,24 +1897,10 @@
   }
 
   async function handleFillCurrentPage() {
-    if (
-      !Autofill ||
-      typeof chrome === 'undefined' ||
-      !chrome.tabs ||
-      !chrome.tabs.query ||
-      !chrome.scripting ||
-      !chrome.scripting.executeScript
-    ) {
-      showToast('Autofill works inside Chrome extension tabs', true);
-      return;
-    }
+    if (!Autofill) return;
+    const tab = await getScriptableActiveTab('Fill');
+    if (!tab) return;
     try {
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const tab = tabs && tabs[0];
-      if (!tab || !tab.id) {
-        showToast('No active browser tab found', true);
-        return;
-      }
       const values = Autofill.buildAutofillValues(state.profile, getRenderContext());
       const rules = Autofill.getSerializableRules();
       const results = await chrome.scripting.executeScript({
@@ -1762,32 +1948,72 @@
   function bindGlobalListeners() {
     els.tabIndexBtn.addEventListener('click', () => {
       closeMoreMenu();
+      closeProfileMenu();
       setMode('index');
     });
     els.tabEditBtn.addEventListener('click', () => {
       closeMoreMenu();
+      closeProfileMenu();
       closeJsonEditor();
       setMode('edit');
     });
     els.tabAppliedBtn.addEventListener('click', () => {
       closeMoreMenu();
+      closeProfileMenu();
       setMode('applied');
     });
     els.openFullBtn.addEventListener('click', openFullView);
 
-    els.profileSelect.addEventListener('change', async () => {
-      state.profilesStore.activeProfileId = els.profileSelect.value;
-      await Storage.saveProfilesStore(state.profilesStore);
-      const active = getActiveProfileEntry();
-      state.profile = active.data;
-      state.focusedIndex = -1;
-      renderAllEditors();
-      renderIndex();
-      showToast(`Profile: ${active.name}`);
+    els.expandLayoutBtn.addEventListener('click', () => {
+      const nextWide = !document.body.classList.contains('wide-view');
+      applyWideView(nextWide);
+      try {
+        window.localStorage.setItem('copydeck_wide_view', nextWide ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+    });
+
+    els.profileSelectBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeMoreMenu();
+      const willOpen = els.profileMenu.classList.contains('hidden');
+      els.profileMenu.classList.toggle('hidden', !willOpen);
+      els.profileSelectBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    els.appDialogCancelBtn.addEventListener('click', () => {
+      const isInput = !els.appDialogInput.classList.contains('hidden');
+      resolveActiveDialog(isInput ? null : false);
+    });
+
+    els.appDialogConfirmBtn.addEventListener('click', () => {
+      const isInput = !els.appDialogInput.classList.contains('hidden');
+      resolveActiveDialog(isInput ? els.appDialogInput.value : true);
+    });
+
+    els.appDialogBackdrop.addEventListener('click', (ev) => {
+      if (ev.target === els.appDialogBackdrop) {
+        const isInput = !els.appDialogInput.classList.contains('hidden');
+        resolveActiveDialog(isInput ? null : false);
+      }
+    });
+
+    els.appDialogInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        els.appDialogConfirmBtn.click();
+      }
     });
 
     $('newProfileBtn').addEventListener('click', async () => {
-      const name = window.prompt('New profile name (e.g. Backend, ML Engineer):');
+      const name = await openAppDialog({
+        title: 'New Profile',
+        message: 'Create a separate resume/persona (e.g. Backend, ML Engineer).',
+        showInput: true,
+        placeholder: 'Profile name',
+        confirmLabel: 'Create'
+      });
       if (!name || !name.trim()) return;
       const newId = uniqueId('prof');
       state.profilesStore.profiles.push({
@@ -1807,7 +2033,13 @@
     $('duplicateProfileBtn').addEventListener('click', async () => {
       const active = getActiveProfileEntry();
       const suggested = `${active.name} Copy`;
-      const name = window.prompt('Name for duplicated profile:', suggested);
+      const name = await openAppDialog({
+        title: 'Duplicate Profile',
+        message: `Create a copy of "${active.name}".`,
+        showInput: true,
+        defaultValue: suggested,
+        confirmLabel: 'Duplicate'
+      });
       if (!name || !name.trim()) return;
       const newId = uniqueId('prof');
       state.profilesStore.profiles.push({
@@ -1826,7 +2058,12 @@
 
     $('renameProfileBtn').addEventListener('click', async () => {
       const active = getActiveProfileEntry();
-      const name = window.prompt('Rename profile:', active.name);
+      const name = await openAppDialog({
+        title: 'Rename Profile',
+        showInput: true,
+        defaultValue: active.name,
+        confirmLabel: 'Save'
+      });
       if (!name || !name.trim()) return;
       active.name = name.trim();
       await Storage.saveProfilesStore(state.profilesStore);
@@ -1835,12 +2072,22 @@
     });
 
     $('deleteProfileBtn').addEventListener('click', async () => {
+      const active = getActiveProfileEntry();
+      if (isDefaultProfile(active)) {
+        showToast('Default profile cannot be deleted', true);
+        return;
+      }
       if (state.profilesStore.profiles.length <= 1) {
         showToast('Keep at least one profile', true);
         return;
       }
-      const active = getActiveProfileEntry();
-      if (!window.confirm(`Delete profile "${active.name}"?`)) return;
+      const ok = await openAppDialog({
+        title: 'Delete Profile',
+        message: `Delete "${active.name}"? This cannot be undone.`,
+        confirmLabel: 'Delete',
+        danger: true
+      });
+      if (!ok) return;
       state.profilesStore.profiles = state.profilesStore.profiles.filter(
         (p) => p.id !== active.id
       );
@@ -1856,19 +2103,14 @@
     els.fillPageBtn.addEventListener('click', handleFillCurrentPage);
 
     els.aiToggleBtn.addEventListener('click', () => {
-      state.aiOpen = !state.aiOpen;
-      els.aiPanel.classList.toggle('hidden', !state.aiOpen);
-      els.aiToggleBtn.classList.toggle('active', state.aiOpen);
-      els.aiToggleBtn.setAttribute('aria-expanded', String(state.aiOpen));
-      if (state.aiOpen) {
-        renderJdAnalysis();
-      }
+      setAiOpen(!state.aiOpen);
     });
 
     $('copyAiContextBtn').addEventListener('click', async () => {
       if (!AiHelpers) return;
       const pack = AiHelpers.buildAiContextPack(state.profile, getRenderContext());
       await copyText(pack, 'ai.context.pack', 'AI Context Pack');
+      setAiOpen(false);
     });
 
     $('scanPageJdBtn').addEventListener('click', scanActivePageJd);
@@ -1942,6 +2184,9 @@
         }
       }
       await logApplicationEntry(state.context.company, state.context.role, currentUrl);
+      if (String(state.context.company || '').trim()) {
+        setContextOpen(false);
+      }
     });
 
     $('appliedAddForm').addEventListener('submit', async (ev) => {
@@ -1964,6 +2209,24 @@
       );
       showToast('Exported applied log CSV');
     });
+
+    const enableHorizontalWheel = (el) => {
+      if (!el) return;
+      el.addEventListener(
+        'wheel',
+        (ev) => {
+          if (el.scrollWidth <= el.clientWidth) return;
+          if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+            el.scrollLeft += ev.deltaY;
+            ev.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+    };
+
+    enableHorizontalWheel(els.categoryChips);
+    enableHorizontalWheel($('sectionJumps'));
 
     document.querySelectorAll('#sectionJumps .jump-link').forEach((link) => {
       link.addEventListener('click', (ev) => {
@@ -1988,11 +2251,38 @@
       if (els.editMoreWrap && !els.editMoreWrap.contains(ev.target)) {
         closeMoreMenu();
       }
+      if (els.profileMenuWrap && !els.profileMenuWrap.contains(ev.target)) {
+        closeProfileMenu();
+      }
+      if (
+        state.aiOpen &&
+        els.aiPanel &&
+        !els.aiPanel.contains(ev.target) &&
+        !els.aiToggleBtn.contains(ev.target)
+      ) {
+        setAiOpen(false);
+      }
+      if (
+        state.contextOpen &&
+        els.contextBar &&
+        !els.contextBar.contains(ev.target) &&
+        !els.contextToggleBtn.contains(ev.target)
+      ) {
+        setContextOpen(false);
+      }
     });
 
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
+        if (els.appDialogBackdrop && !els.appDialogBackdrop.classList.contains('hidden')) {
+          const isInput = !els.appDialogInput.classList.contains('hidden');
+          resolveActiveDialog(isInput ? null : false);
+          return;
+        }
         closeMoreMenu();
+        closeProfileMenu();
+        setAiOpen(false);
+        setContextOpen(false);
       }
     });
 
@@ -2029,7 +2319,6 @@
       state.focusedIndex = -1;
       const hasQuery = Boolean(state.searchQuery);
       els.clearSearchBtn.classList.toggle('hidden', !hasQuery);
-      els.searchKbdHint.classList.toggle('hidden', hasQuery);
       renderIndexList();
     });
 
@@ -2037,7 +2326,6 @@
       state.searchQuery = '';
       els.searchInput.value = '';
       els.clearSearchBtn.classList.add('hidden');
-      els.searchKbdHint.classList.remove('hidden');
       state.focusedIndex = -1;
       renderIndexList();
       els.searchInput.focus();
@@ -2216,7 +2504,15 @@
       const passInput = $('backupPassphrase');
       let passphrase = passInput ? passInput.value : '';
       if (!passphrase) {
-        passphrase = window.prompt('Enter an encryption passphrase (min 4 chars):') || '';
+        passphrase =
+          (await openAppDialog({
+            title: 'Encrypt Backup',
+            message: 'Enter an encryption passphrase (minimum 4 characters).',
+            showInput: true,
+            inputType: 'password',
+            placeholder: 'Passphrase',
+            confirmLabel: 'Encrypt'
+          })) || '';
       }
       if (!passphrase) return;
       try {
@@ -2367,7 +2663,13 @@
     });
 
     $('clearAllBtn').addEventListener('click', async () => {
-      if (!window.confirm('Clear all fields in this CopyDeck profile? Export a backup first if needed.')) {
+      const ok = await openAppDialog({
+        title: 'Clear Profile Data',
+        message: 'Clear all fields in this CopyDeck profile? Export a backup first if needed.',
+        confirmLabel: 'Clear All',
+        danger: true
+      });
+      if (!ok) {
         return;
       }
       state.profile = Core.createEmptyProfile();
@@ -2379,6 +2681,7 @@
 
     // Keyboard shortcuts in Universal Index
     document.addEventListener('keydown', (ev) => {
+      if (els.appDialogBackdrop && !els.appDialogBackdrop.classList.contains('hidden')) return;
       if (state.activeMode !== 'index') return;
 
       const activeTag = document.activeElement ? document.activeElement.tagName : '';
@@ -2436,12 +2739,30 @@
     });
   }
 
+  function applyWideView(enabled) {
+    const active = Boolean(enabled) && document.body.classList.contains('full-mode');
+    document.body.classList.toggle('wide-view', active);
+    if (els.expandLayoutBtn) {
+      els.expandLayoutBtn.classList.toggle('active', active);
+      els.expandLayoutBtn.setAttribute('aria-pressed', String(active));
+      els.expandLayoutBtn.title = active
+        ? 'Return to single-column layout'
+        : 'Expand to full-page grid view';
+    }
+  }
+
   async function init() {
     cacheElements();
     const params = new URLSearchParams(window.location.search);
     if (params.get('full') === '1') {
       document.body.classList.add('full-mode');
       els.openFullBtn.classList.add('hidden');
+      els.expandLayoutBtn.classList.remove('hidden');
+      try {
+        applyWideView(window.localStorage.getItem('copydeck_wide_view') === '1');
+      } catch {
+        // ignore storage errors
+      }
     }
 
     const [profilesStore, context, theme, dateFormat, appliedLog] = await Promise.all([

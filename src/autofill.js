@@ -142,12 +142,29 @@
     }));
 
     function getLabelText(el) {
+      const parts = [];
       if (el.id) {
         const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
-        if (lbl && lbl.textContent) return lbl.textContent.trim();
+        if (lbl && lbl.textContent) parts.push(lbl.textContent.trim());
+      }
+      const labelledBy = el.getAttribute('aria-labelledby');
+      if (labelledBy) {
+        labelledBy
+          .split(/\s+/)
+          .filter(Boolean)
+          .forEach((refId) => {
+            const refEl = document.getElementById(refId);
+            if (refEl && refEl.textContent) parts.push(refEl.textContent.trim());
+          });
       }
       const parentLabel = el.closest('label');
-      return parentLabel && parentLabel.textContent ? parentLabel.textContent.trim() : '';
+      if (parentLabel && parentLabel.textContent) parts.push(parentLabel.textContent.trim());
+      if (parts.length === 0) {
+        const listItem = el.closest('[role="listitem"]');
+        const heading = listItem && listItem.querySelector('[role="heading"]');
+        if (heading && heading.textContent) parts.push(heading.textContent.trim());
+      }
+      return parts.filter(Boolean).join(' ').trim();
     }
 
     function setNativeValue(el, nextValue) {

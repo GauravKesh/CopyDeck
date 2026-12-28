@@ -492,6 +492,81 @@ test('Autofill matches form fields accurately and ignores password/hidden inputs
   assert.equal(Autofill.matchFieldRule({ type: 'hidden', name: 'first_name' }, values), null);
 });
 
+test('runPageAutofillInTab resolves aria-labelledby and Google Forms headings safely', () => {
+  const Autofill = require('../src/autofill.js');
+  const sample = Core.createSampleProfile();
+  const values = Autofill.buildAutofillValues(sample);
+  const rules = Autofill.getSerializableRules();
+
+  class FakeInputProto {}
+  Object.defineProperty(FakeInputProto.prototype, 'value', {
+    get() { return this._val || ''; },
+    set(v) { this._val = v; },
+    configurable: true
+  });
+  function FakeEvent(type) { this.type = type; }
+
+  const elFirst = Object.assign(new FakeInputProto(), {
+    tagName: 'INPUT',
+    type: 'text',
+    disabled: false,
+    readOnly: false,
+    id: '',
+    name: '',
+    placeholder: '',
+    getBoundingClientRect: () => ({ width: 200, height: 32 }),
+    getAttribute: (k) => (k === 'aria-labelledby' ? 'q1-title' : k === 'aria-label' ? 'Your answer' : null),
+    closest: () => null,
+    dispatchEvent: () => {}
+  });
+  const elEmail = Object.assign(new FakeInputProto(), {
+    tagName: 'INPUT',
+    type: 'text',
+    disabled: false,
+    readOnly: false,
+    id: '',
+    name: '',
+    placeholder: '',
+    getBoundingClientRect: () => ({ width: 200, height: 32 }),
+    getAttribute: () => null,
+    closest: (sel) =>
+      sel === '[role="listitem"]'
+        ? { querySelector: (q) => (q === '[role="heading"]' ? { textContent: 'Email' } : null) }
+        : null,
+    dispatchEvent: () => {}
+  });
+
+  const prev = {
+    document: global.document,
+    window: global.window,
+    CSS: global.CSS,
+    Event: global.Event
+  };
+  try {
+    global.window = {
+      HTMLInputElement: { prototype: FakeInputProto.prototype },
+      HTMLTextAreaElement: { prototype: FakeInputProto.prototype }
+    };
+    global.CSS = { escape: (s) => s };
+    global.Event = FakeEvent;
+    global.document = {
+      querySelectorAll: () => [elFirst, elEmail],
+      querySelector: () => null,
+      getElementById: (id) => (id === 'q1-title' ? { textContent: 'First Name' } : null)
+    };
+
+    const res = Autofill.runPageAutofillInTab(values, rules);
+    assert.equal(res.filledCount, 2);
+    assert.equal(elFirst.value, sample.personal.firstName);
+    assert.equal(elEmail.value, sample.personal.email);
+  } finally {
+    global.document = prev.document;
+    global.window = prev.window;
+    global.CSS = prev.CSS;
+    global.Event = prev.Event;
+  }
+});
+
 test('smart synonym search matches common user terms', () => {
   const sample = Core.createSampleProfile();
   const entries = Core.buildUniversalIndex(sample);
