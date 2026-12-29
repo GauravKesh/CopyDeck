@@ -27,10 +27,10 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 
 ## Why Use CopyDeck?
 
-- **Universal Search & One-Click Copy** — Search by field, synonym, or keyword (like `LinkedIn`, `10th`, `CGPA`, `cell`, or `skills`) and copy any single line or an entire section card (`Copy All`) in one click.
-- **1-Click Form Autofill & Right-Click Paste** — Click the **Fill** wand icon to populate empty form fields (including Google Forms), or right-click any text box and choose **CopyDeck — Paste Field**.
-- **100% Local & Zero Accounts** — No backend, no analytics, no internet connection required, and zero third-party runtime dependencies.
-- **Flexible Views** — Works as a compact toolbar popup, a full browser tab (`↗`), or a full-page **Expand** multi-column grid view with header search and light/dark themes.
+- **Universal Search & One-Click Copy** — Search by field, synonym, or keyword (like `LinkedIn`, `10th`, `CGPA`, `cell`, or `skills`) and copy any single line or an entire section card (`Copy All`) in one click — or press **`Cmd/Ctrl + K`** anywhere to open the **Command Palette**.
+- **1-Click Form Autofill & Right-Click Paste** — Click **Fill** to populate form fields (including Google Forms and custom portal question aliases), or right-click any text box and choose your customizable **CopyDeck — Paste Field** menu.
+- **100% Local & Privacy-Locked** — Optional **App Lock (AES-256-GCM at-rest encryption)**, **55-field selectable Privacy Blur** protected by a Privacy Key, duplicate-application detection, and zero external requests or telemetry.
+- **Flexible Views** — Works as a compact `500px` toolbar popup, a full browser tab (`↗`), or a full-page **Expand** multi-column grid with sticky search & category filters, sidebar Settings, and light/dark themes.
 
 ---
 
@@ -69,33 +69,41 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 
 ## Core Features
 
-### 1. Universal Index & Category Navigation
-- Each section (`Personal Details`, `Links`, `10th`, `12th`, `College`, `Experiences`, `Skills`, `Projects`, `Open Source`, `Certifications`, `Prompts`, `Custom Fields`) appears as a clean card where every field can be copied individually or all together via **Copy All**.
-- Filter quickly using icon category chips, pin favorite cards with the **★** button so they always appear first, and navigate smoothly with horizontal mouse-wheel scrolling.
+### 1. Universal Index, Command Palette & Category Navigation
+- Each section (`Personal Details`, `Links`, `10th`, `12th`, `College`, `Experiences`, `Skills`, `Projects`, `Open Source`, `Certifications`, `Prompts`, `Custom Fields`, plus custom user-created sections) appears as a clean card where every field can be copied individually or all together via **Copy All**.
+- Filter quickly using the sticky category bar, pin favorite cards with **★**, toggle **Prompt Answer Variants** (`Default`, `Startup`, `Enterprise`), check live word/character counts, and export prompts as **`.txt`**.
+- Open the **Command Palette (`Cmd/Ctrl + K` or topbar icon)** to search and copy any item, switch profiles, toggle Privacy Blur, clear your clipboard, detect job info, or trigger Autofill via keyboard.
 
 ### 2. Full-Tab & Expanded Multi-Column View
 - Click the **Open in full browser tab (`↗`)** icon to edit or browse comfortably in a dedicated tab.
-- Click the **Expand** icon in full-tab mode to switch into a wide multi-column grid layout with the search bar moved right into the top header — letting you see all sections on one screen without vertical scrolling.
+- Click the **Expand** icon in full-tab mode to switch into a wide multi-column grid layout with a sticky frosted search header & category bar — clamping ultra-long descriptions (`Show full text`) to keep columns balanced.
 
-### 3. 1-Click Autofill & Right-Click Context Menu
-- **Autofill (`Wand` icon)**: Scans the active webpage tab and fills matching empty inputs (name, email, phone, DOB, address, LinkedIn, GitHub, portfolio, college/degree/branch/CGPA, current company/role, skills, and `"Why I Want to Join"`). Supports standard `<label>`, `placeholder`, `name`/`id`, plus `aria-labelledby` / `[role="listitem"]` headings on Google Forms. Always skips hidden and password inputs.
-- **Right-Click Paste**: Right-click inside any editable field on a webpage → **CopyDeck — Paste Field** → pick any field to insert at your cursor.
+### 3. Smart Autofill, Custom Mappings & Right-Click Menu
+- **Autofill (`Wand` icon)**: Scans the active webpage tab and fills matching inputs (name, email, phone, DOB, address, LinkedIn, GitHub, portfolio, college/degree/branch/CGPA, current company/role, skills, and tailored prompt answers). Supports `<label>`, `placeholder`, `name`/`id`, and Google Forms `aria-labelledby` / headings while always skipping hidden and password fields.
+- **Custom Field Mappings & Website Profile Rules**: Configure portal-specific keyword mappings (e.g. `"work authorization"` → `"Authorized to work"`) and domain-based profile auto-switching (e.g. `greenhouse.io` → `Backend`) inside **Settings → Autofill Behavior**.
+- **Customizable Right-Click Paste**: Right-click any editable box → **CopyDeck — Paste Field** → pick standard fields or up to 8 active Custom Fields. Choose which fields appear in the menu under **Settings → Privacy & Security**.
 
 ### 4. Multiple Profiles / Personas
-- Maintain separate profiles (e.g., `Default`, `Backend`, `Full-Stack`, `ML`) and switch anytime from the custom profile dropdown in the top bar.
+- Maintain separate profiles (e.g., `Default`, `Backend`, `Full-Stack`, `ML`) and switch anytime from the custom profile dropdown or automatically by ATS domain.
 - Create (`+ New`), **Duplicate**, or **Rename** profiles using CopyDeck's themed in-app dialogs. The `Default` profile is protected against accidental deletion.
 
-### 5. Offline AI & Target Helpers
+### 5. Offline AI, Job Detection & Target Helpers
 - **AI Tools (`Sparkles` icon)**:
   - **Copy AI Context Pack**: Copies a structured summary of your active profile to paste into ChatGPT, Claude, or Gemini when drafting tailored answers.
   - **Job Description Match (100% Offline)**: Paste a job description or click **Scan Page JD** to check matched vs. missing technical keywords locally.
 - **Target Bar (`Target` icon)**:
-  - Set a target **Company** and **Role** to dynamically fill `{company}` and `{role}` placeholders in your `"Why I Want to Join"` prompt.
-  - Switch date formatting across cards (`YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY`, or full text like `01 Aug 2019`).
-  - Click **+ Log Applied** to record the current job URL, company, role, and active profile into the **Applied** tracker tab.
+  - Click **Detect Page** to extract Company, Role, and URL offline from the current job posting tab into `{company}` / `{role}`.
+  - Live-substitute `{company}`, `{role}`, `{today}`, `{fullName}`, `{university}`, `{cgpa}`, and `{topSkills}` across Prompts, Custom Fields, and Custom Sections (including **+ Cover Letter** starter templates and named **Answer Variants**).
+  - Automatic **Duplicate Application Warning** alerts you if the open tab URL or company + role is already logged in Applied Tracker.
 
-### 6. Applied Jobs Tracker
-- Track applications across `Applied`, `Interview`, `Offer`, and `Rejected` statuses directly in the **Applied** tab and export your log anytime as CSV.
+### 6. Applied Jobs Tracker & Analytics
+- View compact stats (`Total`, `Last 7 Days`, `Response Rate %`, and `Follow-ups Due`), track stage history (`Applied → Interview → Offer`), set **Follow-up Reminders** (type `YYYY-MM-DD` or pick from calendar), detect job info from the current tab, and export everything as CSV.
+
+### 7. Apple-Style Sidebar Settings (`Privacy`, `Display`, `Copy & Shortcuts`, `Autofill`)
+- **Privacy & Security**: Toggle App Lock, configure auto-lock inactivity timeout, set a **Privacy Key**, expand collapsible field groups across **55 fields in 11 sections** to pick what Privacy Blur hides & edit-locks, block copying blurred fields, auto-blur on startup, choose **Copy Toast Notifications** (`Show Field Name`, `Generic`, or `Off`), clear clipboard immediately, and customize right-click paste fields.
+- **Appearance & Display**: Theme (`System` / `Light` / `Dark`), Default Tab & Category, Date Format, Interface Text Scale, Compact Density, Number Badges, Category Bar visibility, and Multiline Auto-Expand.
+- **Copy & Shortcuts**: Whitespace trimming, single-line flattening, number quick-copy toggles, and shortcut reference.
+- **Autofill Behavior**: Prompt fill toggle, confirm-before-overwrite, auto-close popup after fill, auto-log applied after fill, exclude blurred fields, skip work/academic details, custom field mappings, and domain-to-profile rules.
 
 ---
 
@@ -104,10 +112,11 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 | Shortcut | Action | Where It Works |
 | :--- | :--- | :--- |
 | **`Command + Shift + M`** (Mac) / **`Alt + Shift + M`** (Win/Linux) | Open CopyDeck popup | Any browser tab |
+| **`Command + K`** (Mac) / **`Ctrl + K`** (Win/Linux) | Open Command Palette | Anywhere inside CopyDeck |
 | **`/`** | Focus search bar | Universal Index |
 | **`1` – `9`** | Copy item #1 through #9 | Universal Index (when not typing) |
-| **`↑` / `↓`** then **`Enter`** | Highlight and copy an item | Universal Index |
-| **`Escape`** | Close open menus, drawers, or dialogs (or clear focused search) | Everywhere |
+| **`↑` / `↓`** then **`Enter`** | Highlight and copy an item | Universal Index & Command Palette |
+| **`Escape`** | Close palette, menus, Settings, or dialogs (or clear focused search) | Everywhere |
 
 ---
 
@@ -123,8 +132,8 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 | **Projects** | Project Name, Tech Stack, Live URL, Repo URL, Description |
 | **Open Source** | Project, Role, PR/Repo URL, Summary |
 | **Certifications** | Name, Issuer, Issue Date, Credential ID, Verification URL |
-| **Prompts** | *"Why I Want to Join"* (`{company}`, `{role}`), *"What I'm Good At"*, plus custom Q&A prompts |
-| **Custom Fields** | Dedicated **Custom** section plus **`+ Custom Field`** buttons inside every individual section |
+| **Prompts** | *"Why I Want to Join"* & *"What I'm Good At"* (with `{company}`, `{role}`, `{today}`, `{fullName}`, `{university}`, `{cgpa}`, `{topSkills}`), named **Answer Variants**, **Cover Letter** snippets, plus custom Q&A prompts |
+| **Custom Fields & Sections** | Dedicated **Custom** section, user-created **Custom Sections**, plus **`+ Custom Field`** buttons inside every individual section |
 
 ---
 
@@ -142,8 +151,10 @@ CopyDeck makes it easy to inspect, bulk-edit, or share schemas using JSON or spr
 
 ## Security & Privacy
 
-- **Local Storage Only**: All profile data lives in `chrome.storage.local` on your machine (`theme` and `wide-view` UI preferences stay local in storage).
-- **Encrypted Backups**: Click **Export Encrypted JSON** with a passphrase (4+ chars; 12+ chars recommended) to encrypt backups client-side using **AES-256-GCM** with **PBKDF2-SHA256 (250,000 iterations)** and a random salt + IV per export. Paste or upload that encrypted JSON anytime to decrypt and restore.
+- **Local Storage Only**: All profile data lives locally in `chrome.storage.local` on your machine (`theme` and `wide-view` UI preferences stay local in storage).
+- **App Lock (At-Rest Encryption) & Inactivity Timeout**: Enable **App Lock** to encrypt your stored profiles, applied log, and context with **AES-256-GCM** + **PBKDF2-SHA256**, unlockable only with your PIN/passphrase and optionally locked automatically after idle minutes.
+- **Granular Privacy Blur & Public JSON Export**: Toggle **Privacy Blur** to visually blur and edit-lock any combination of **55 fields across 11 sections** (requiring your Privacy Key / App Lock PIN to unblur or reset), optionally block copying blurred fields, or click **Export Public JSON** to strip sensitive fields before sharing.
+- **Encrypted Backups**: Click **Export Encrypted JSON** or **Copy Encrypted JSON** with a passphrase (4+ chars; 12+ chars recommended) to encrypt backups client-side using **AES-256-GCM** with **PBKDF2-SHA256 (250,000 iterations)** and a random salt + IV per export. Paste or upload that encrypted JSON anytime to decrypt and restore.
 - **XSS & Injection Safe**: UI rendering strictly uses `textContent` and `createElement` / `createElementNS` (no `innerHTML`, `eval`, or remote script loading).
 - **Zero External Dependencies**: Pure vanilla HTML, CSS, and JavaScript under strict Manifest V3 CSP.
 
@@ -179,8 +190,8 @@ See [SECURITY.md](SECURITY.md) for more details.
 
 Requires **Node.js 20+**. Zero `npm install` packages needed.
 
-- **`main` branch**: Stable production releases only (protected — merges happen via PR from `dev`).
-- **`dev` branch**: Active development branch — all developer clones, feature branches, and Pull Requests belong here.
+- **`main` (Default Branch)**: Stable production releases only (protected — updated via PR/merge from `dev`).
+- **`dev` (Collaborating Branch)**: Active development branch — all contributor clones, feature branches, and Pull Requests target `dev`.
 
 ```bash
 npm test      # Run all unit tests (node --test)
@@ -188,7 +199,7 @@ npm run check # Syntax-check all files in src/
 npm run package # Create dist/copydeck-extension-v<version>.zip and dist/copydeck-extension.zip
 ```
 
-Releases are tagged and published from **`main`**. Pushing a version tag matching `v*` (e.g., `git tag -a v1.1.0 -m "Release v1.1.0" && git push origin v1.1.0`) automatically runs tests, packages the `.zip` artifacts, and publishes a GitHub Release via [.github/workflows/release.yml](.github/workflows/release.yml).
+Releases are tagged and published from **`main`**. Pushing a version tag matching `v*` (e.g., `git tag -a v1.2.0 -m "Release v1.2.0" && git push origin v1.2.0`) automatically runs tests, packages the `.zip` artifacts, and publishes a GitHub Release via [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ---
 

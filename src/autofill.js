@@ -136,6 +136,11 @@
    */
   function runPageAutofillInTab(values, rulesSpec, options) {
     const opts = options && typeof options === 'object' ? options : {};
+    const customRules = Array.isArray(opts.customRules)
+      ? opts.customRules
+          .filter((r) => r && typeof r.pattern === 'string' && r.pattern.trim() && r.value)
+          .map((r) => ({ pattern: r.pattern.trim().toLowerCase(), label: r.pattern.trim(), value: String(r.value) }))
+      : [];
     const compiled = rulesSpec.map((r) => ({
       key: r.key,
       label: r.label,
@@ -217,11 +222,18 @@
         .trim();
 
       let matched = null;
-      if (type === 'email' && values.email) {
+      if (haystack && customRules.length > 0) {
+        const lowerHay = haystack.toLowerCase();
+        const customHit = customRules.find((r) => lowerHay.includes(r.pattern));
+        if (customHit) {
+          matched = { label: customHit.label, value: customHit.value };
+        }
+      }
+      if (!matched && type === 'email' && values.email) {
         matched = { label: 'Email', value: values.email };
-      } else if (type === 'tel' && values.mobile) {
+      } else if (!matched && type === 'tel' && values.mobile) {
         matched = { label: 'Mobile', value: values.mobile };
-      } else if (haystack) {
+      } else if (!matched && haystack) {
         for (const rule of compiled) {
           const val = values[rule.key];
           if (!val) continue;
@@ -242,6 +254,69 @@
     return { filledCount, filledLabels };
   }
 
+  /**
+   * Self-contained offline DOM job metadata extractor for Chrome tabs and tests.
+   */
+  function extractJobInfoFromTab(docArg, hrefArg) {
+    const doc = docArg || document;
+    const href = hrefArg || (typeof location !== 'undefined' && location.href) || '';
+    const pick = (sel) => {
+      try {
+        const el = doc && doc.querySelector ? doc.querySelector(sel) : null;
+        return el ? String(el.getAttribute('content') || el.textContent || '').trim() : '';
+      } catch {
+        return '';
+      }
+    };
+
+    let hostname = '';
+    try {
+      hostname = href ? new URL(href).hostname.replace(/^www\./, '') : '';
+    } catch {
+      hostname = '';
+    }
+
+    let role =
+      pick('h1.app-title') ||
+      pick('.posting-headline h2') ||
+      pick('[data-automation-id="jobPostingHeader"]') ||
+      pick('h1') ||
+      pick('meta[property="og:title"]');
+
+    let company =
+      pick('.company-name') ||
+      pick('meta[property="og:site_name"]') ||
+      pick('meta[name="author"]');
+
+    const rawTitle = String((doc && doc.title) || '').trim();
+    if ((!role || !company) && rawTitle) {
+      const atMatch = rawTitle.match(/^(.+?)\s+at\s+([^|\-–—]+)/i);
+      if (atMatch) {
+        if (!role) role = atMatch[1].trim();
+        if (!company) company = atMatch[2].trim();
+      } else {
+        const parts = rawTitle.split(/\s*(?:\||–|—|-|:)\s*/).map((s) => s.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          if (!role) role = parts[0];
+          if (!company) company = parts[1];
+        } else if (!role) {
+          role = rawTitle;
+        }
+      }
+    }
+
+    if (!company && hostname) {
+      const hostParts = hostname.split('.');
+      company = hostParts.length > 2 ? hostParts[1] : hostParts[0];
+      if (company) {
+        company = company.charAt(0).toUpperCase() + company.slice(1);
+      }
+    }
+    company = company.replace(/^apply\s+(?:for|at|to)\s+/i, '').trim();
+
+    return { company, role: role.slice(0, 120), url: href };
+  }
+
   function getSerializableRules() {
     return FIELD_RULES.map((r) => ({
       key: r.key,
@@ -255,6 +330,7 @@
     buildAutofillValues,
     matchFieldRule,
     getSerializableRules,
-    runPageAutofillInTab
+    runPageAutofillInTab,
+    extractJobInfoFromTab
   };
 });

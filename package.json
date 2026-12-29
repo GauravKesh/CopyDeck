@@ -1,6 +1,6 @@
 {
   "name": "copydeck-extension",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Offline-first Manifest V3 Chrome extension for storing job-application details in a searchable Universal Index with 1-click autofill and right-click paste.",
   "license": "MIT",
   "private": true,
