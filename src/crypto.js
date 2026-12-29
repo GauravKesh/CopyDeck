@@ -122,9 +122,65 @@
     }
   }
 
+  async function deriveVerifierHash(secret, salt, iterations) {
+    const c = getSubtle();
+    const baseKey = await c.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    );
+    const bits = await c.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt,
+        iterations,
+        hash: 'SHA-256'
+      },
+      baseKey,
+      256
+    );
+    return new Uint8Array(bits);
+  }
+
+  async function createSecretVerifier(secret) {
+    if (typeof secret !== 'string' || secret.length < 4) {
+      throw new Error('Key must be at least 4 characters long.');
+    }
+    const c = getSubtle();
+    const salt = c.getRandomValues(new Uint8Array(16));
+    const hash = await deriveVerifierHash(secret, salt, ITERATIONS);
+    return {
+      kdf: 'PBKDF2-SHA256',
+      iterations: ITERATIONS,
+      salt: toBase64(salt),
+      hash: toBase64(hash)
+    };
+  }
+
+  async function verifySecretVerifier(verifier, secret) {
+    if (!verifier || typeof verifier !== 'object' || typeof secret !== 'string' || !secret) {
+      return false;
+    }
+    const salt = fromBase64(String(verifier.salt || ''));
+    const expected = fromBase64(String(verifier.hash || ''));
+    if (salt.length === 0 || expected.length === 0) return false;
+    const iterations = Number(verifier.iterations) || ITERATIONS;
+    const actual = await deriveVerifierHash(secret, salt, iterations);
+    if (actual.length !== expected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < actual.length; i += 1) {
+      diff |= actual[i] ^ expected[i];
+    }
+    return diff === 0;
+  }
+
   return {
     ITERATIONS,
     encryptText,
-    decryptText
+    decryptText,
+    createSecretVerifier,
+    verifySecretVerifier
   };
 });

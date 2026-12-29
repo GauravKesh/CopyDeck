@@ -855,3 +855,219 @@ test('copy-paste JSON import accepts serialized export, unwrapped profile, and r
 
   assert.throws(() => Storage.parseImportedJson('{ bad json'), /Invalid JSON/);
 });
+
+test('applyTemplate resolves {today}, {fullName}, {university}, {cgpa}, and {topSkills}', () => {
+  const sample = Core.createSampleProfile();
+  const template =
+    'Hi {company}, I am {fullName} from {university} ({cgpa}) applying for {role} on {today}. Top skills: {topSkills}.';
+
+  const rendered = Core.applyTemplate(
+    template,
+    { company: 'Stripe', role: 'Backend Engineer', dateFormat: 'DD/MM/YYYY', today: '2026-12-29' },
+    sample
+  );
+  assert.ok(rendered.includes('Hi Stripe'));
+  assert.ok(rendered.includes('Aarav Kumar Sharma Jr.'));
+  assert.ok(rendered.includes('NIT Karnataka, Surathkal'));
+  assert.ok(rendered.includes('8.92 CGPA'));
+  assert.ok(rendered.includes('Backend Engineer'));
+  assert.ok(rendered.includes('29/12/2026'));
+  assert.ok(rendered.includes('TypeScript'));
+
+  sample.prompts.whyJoin = 'Hello {company} from {fullName} on {today}';
+  const entries = Core.buildUniversalIndex(sample, {
+    company: 'Vercel',
+    role: 'SWE',
+    dateFormat: 'YYYY-MM-DD',
+    today: '2026-12-29'
+  });
+  const promptsCard = entries.find((e) => e.id === 'prompts.card');
+  const whySub = promptsCard.subItems.find((s) => s.key === 'whyJoin');
+  assert.equal(whySub.value, 'Hello Vercel from Aarav Kumar Sharma Jr. on 2026-12-29');
+});
+
+test('App Lock encrypts local storage at rest, locks cleanly, rejects wrong PIN, and restores on disable', async () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+
+  try {
+    const sample = Core.createSampleProfile();
+    await Storage.saveProfile(sample);
+    await Storage.saveAppliedLog([{ company: 'Google', role: 'SWE Intern', status: 'Applied' }]);
+    await Storage.saveContext({ company: 'Google', role: 'SWE Intern' });
+
+    await Storage.enableAppLock('my-pin-1234');
+    assert.equal(await Storage.isAppLockEnabled(), true);
+    assert.equal(store.has(Storage.PROFILES_KEY), false);
+    assert.equal(store.has(Storage.STORAGE_KEY), false);
+    assert.equal(store.has(Storage.APPLIED_LOG_KEY), false);
+    assert.equal(store.has(Storage.CONTEXT_KEY), false);
+    assert.equal(store.has(Storage.LOCKED_VAULT_KEY), true);
+
+    await Storage.lockAppNow();
+    const lockedStatus = await Storage.getAppLockStatus();
+    assert.deepEqual(lockedStatus, { enabled: true, unlocked: false });
+    await assert.rejects(() => Storage.loadProfilesStore(), /APP_LOCKED/);
+    await assert.rejects(() => Storage.unlockApp('wrong-pin'), /Incorrect passphrase/);
+
+    const unlocked = await Storage.unlockApp('my-pin-1234');
+    assert.equal(unlocked.profilesStore.profiles[0].data.personal.firstName, 'Aarav');
+    assert.equal(unlocked.appliedLog[0].company, 'Google');
+
+    // Saving while unlocked must remain encrypted at rest without writing plaintext keys
+    await Storage.saveContext({ company: 'Stripe', role: 'Staff Engineer' });
+    assert.equal(store.has(Storage.CONTEXT_KEY), false);
+    await Storage.lockAppNow();
+    const reopened = await Storage.unlockApp('my-pin-1234');
+    assert.equal(reopened.context.company, 'Stripe');
+
+    await Storage.disableAppLock('my-pin-1234');
+    assert.equal(await Storage.isAppLockEnabled(), false);
+    assert.equal(store.has(Storage.LOCKED_VAULT_KEY), false);
+    assert.equal(store.has(Storage.PROFILES_KEY), true);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('custom user-created sections index cleanly with template support and round-trip JSON', () => {
+  const profile = Core.createEmptyProfile();
+  profile.extraSections.push({
+    id: 'sec-hack',
+    title: 'Hackathons',
+    items: [
+      { id: 'ext-1', label: 'ETHIndia 2025', value: 'Winner — Pitching to {company} on {today}' }
+    ]
+  });
+
+  const normalized = Core.normalizeProfile(profile);
+  const entries = Core.buildUniversalIndex(normalized, {
+    company: 'Coinbase',
+    today: '2026-12-29'
+  });
+  const card = entries.find((e) => e.id === 'extraSection.sec-hack');
+  assert.ok(card);
+  assert.equal(card.title, 'Hackathons');
+  assert.equal(card.isTemplate, true);
+  assert.equal(card.subItems[0].value, 'Winner — Pitching to Coinbase on 2026-12-29');
+
+  const roundTripped = Storage.parseImportedJson(Storage.serializeExport(normalized));
+  assert.equal(roundTripped.extraSections.length, 1);
+  assert.equal(roundTripped.extraSections[0].title, 'Hackathons');
+});
+
+test('Storage loadSettings and saveSettings validate and persist all privacy and UI settings', async () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+
+  try {
+    const defaults = await Storage.loadSettings();
+    assert.deepEqual(defaults, Storage.DEFAULT_SETTINGS);
+
+    const saved = await Storage.saveSettings({
+      privacyBlur: true,
+      privacyBlurFields: [
+        'personal.name',
+        'personal.email',
+        'edu.institution',
+        'edu.score',
+        'exp.company',
+        'exp.description',
+        'skills.languages',
+        'links.github',
+        'oss.url',
+        'cert.credentialId',
+        'prompts.whyJoin',
+        'custom.sections',
+        'applied.url'
+      ],
+      autoClearClipboardSec: 30,
+      skipSensitiveAutofill: true,
+      enableContextMenu: false,
+      defaultView: 'applied',
+      wideView: true,
+      compactDensity: true,
+      showShortcutBadges: false,
+      autofillOverwrite: true,
+      autofillPrompts: false
+    });
+    assert.equal(saved.privacyBlur, true);
+    assert.deepEqual(saved.privacyBlurFields, [
+      'personal.name',
+      'personal.email',
+      'edu.institution',
+      'edu.score',
+      'exp.company',
+      'exp.description',
+      'skills.languages',
+      'links.github',
+      'oss.url',
+      'cert.credentialId',
+      'prompts.whyJoin',
+      'custom.sections',
+      'applied.url'
+    ]);
+    assert.equal(saved.autoClearClipboardSec, 30);
+    assert.equal(saved.skipSensitiveAutofill, true);
+    assert.equal(saved.enableContextMenu, false);
+    assert.equal(saved.defaultView, 'applied');
+    assert.equal(saved.autofillOverwrite, true);
+    assert.equal(saved.autofillPrompts, false);
+
+    // Invalid / unknown blur fields filter out and legacy coarse aliases upgrade cleanly
+    const sanitized = await Storage.saveSettings({
+      autoClearClipboardSec: 999,
+      defaultView: 'evil',
+      privacyBlurFields: ['email', 'personal.email', 'notARealCategory', 'credIds', 'applied.url']
+    });
+    assert.equal(sanitized.autoClearClipboardSec, 0);
+    assert.equal(sanitized.defaultView, 'index');
+    assert.deepEqual(sanitized.privacyBlurFields, ['personal.email', 'cert.credentialId', 'applied.url']);
+    assert.equal(Storage.PRIVACY_BLUR_GROUPS.length, 11);
+    assert.ok(Storage.PRIVACY_BLUR_OPTIONS.length >= 50);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('Privacy Key PBKDF2 verifier validates standalone keys and App Lock passphrase cleanly', async () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+
+  try {
+    assert.equal(await Storage.hasPrivacyKey(), false);
+    await Storage.setPrivacyKey('blur-pin-99');
+    assert.equal(await Storage.hasPrivacyKey(), true);
+    assert.equal(await Storage.verifyPrivacyKey('wrong-pin'), false);
+    assert.equal(await Storage.verifyPrivacyKey('blur-pin-99'), true);
+
+    await assert.rejects(() => Storage.clearPrivacyKey('wrong-pin'), /Incorrect privacy key/);
+    await Storage.clearPrivacyKey('blur-pin-99');
+    assert.equal(await Storage.hasPrivacyKey(), false);
+
+    // When App Lock is enabled, verifyPrivacyKey checks against the App Lock passphrase
+    await Storage.saveProfile(Core.createSampleProfile());
+    await Storage.enableAppLock('vault-pass-42');
+    assert.equal(await Storage.hasPrivacyKey(), true);
+    assert.equal(await Storage.verifyPrivacyKey('wrong'), false);
+    assert.equal(await Storage.verifyPrivacyKey('vault-pass-42'), true);
+    await Storage.disableAppLock('vault-pass-42');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});

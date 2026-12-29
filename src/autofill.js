@@ -57,8 +57,8 @@
       currentCompany: (currentExp.company || '').trim(),
       currentRole: (currentExp.role || '').trim(),
       skills: allSkills,
-      whyJoin: Core.applyTemplate(p.prompts.whyJoin, ctx).trim(),
-      strengths: Core.applyTemplate(p.prompts.strengths, ctx).trim()
+      whyJoin: Core.applyTemplate(p.prompts.whyJoin, ctx, p).trim(),
+      strengths: Core.applyTemplate(p.prompts.strengths, ctx, p).trim()
     };
   }
 
@@ -134,7 +134,8 @@
   /**
    * Self-contained function executed inside the active tab via chrome.scripting.executeScript.
    */
-  function runPageAutofillInTab(values, rulesSpec) {
+  function runPageAutofillInTab(values, rulesSpec, options) {
+    const opts = options && typeof options === 'object' ? options : {};
     const compiled = rulesSpec.map((r) => ({
       key: r.key,
       label: r.label,
@@ -188,7 +189,7 @@
 
     for (const el of elements) {
       if (el.disabled || el.readOnly) continue;
-      if (String(el.value || '').trim().length > 0) continue;
+      if (!opts.overwriteExisting && String(el.value || '').trim().length > 0) continue;
 
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) continue;

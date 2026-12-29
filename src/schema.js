@@ -782,20 +782,59 @@
     return base;
   }
 
-  function applyTemplate(text, context) {
+  const TEMPLATE_VAR_RE = /\{(company|role|today|fullName|university|cgpa|topSkills)\}/i;
+
+  function resolveProfileTemplateVars(profileInput, context) {
+    const ctx = context && typeof context === 'object' ? context : {};
+    const dateFmt = typeof ctx.dateFormat === 'string' ? ctx.dateFormat : 'YYYY-MM-DD';
+    const todayRaw = str(ctx.today).trim() || new Date().toISOString().slice(0, 10);
+    const today = formatDateByPreference(todayRaw, dateFmt) || todayRaw;
+
+    let fullName = str(ctx.fullName).trim();
+    let university = str(ctx.university).trim();
+    let cgpa = str(ctx.cgpa).trim();
+    let topSkills = str(ctx.topSkills).trim();
+
+    if (profileInput && typeof profileInput === 'object') {
+      const p = profileInput.personal || {};
+      if (!fullName) {
+        fullName =
+          [p.firstName, p.middleName, p.lastName, p.suffix]
+            .map((s) => str(s).trim())
+            .filter(Boolean)
+            .join(' ') || str(p.fullName).trim();
+      }
+      const college = (profileInput.education && profileInput.education.college) || {};
+      if (!university) university = str(college.institution).trim();
+      if (!cgpa) cgpa = str(college.score || college.cgpa).trim();
+      if (!topSkills) {
+        const extraSkillFields =
+          (profileInput.sectionCustomFields && profileInput.sectionCustomFields.skills) || [];
+        topSkills = dedupeSkillsList(profileInput.skills || {}, extraSkillFields)
+          .slice(0, 6)
+          .join(', ');
+      }
+    }
+
+    return {
+      company: str(ctx.company).trim(),
+      role: str(ctx.role).trim(),
+      today,
+      fullname: fullName,
+      university,
+      cgpa,
+      topskills: topSkills
+    };
+  }
+
+  function applyTemplate(text, context, profileInput) {
     const raw = str(text);
     if (!raw) return '';
-    const ctx = context && typeof context === 'object' ? context : {};
-    const company = str(ctx.company).trim();
-    const role = str(ctx.role).trim();
-    let result = raw;
-    if (company) {
-      result = result.replace(/\{company\}/gi, () => company);
-    }
-    if (role) {
-      result = result.replace(/\{role\}/gi, () => role);
-    }
-    return result;
+    const vars = resolveProfileTemplateVars(profileInput, context);
+    return raw.replace(/\{(company|role|today|fullName|university|cgpa|topSkills)\}/gi, (full, key) => {
+      const val = vars[String(key).toLowerCase()];
+      return val ? val : full;
+    });
   }
 
   const MONTH_NAMES = [
@@ -899,7 +938,9 @@
 
     function pushEntry(id, category, label, rawValue, extraKeywords, options) {
       const opts = options || {};
-      const renderedValue = opts.isTemplate ? applyTemplate(rawValue, context) : str(rawValue);
+      const renderedValue = opts.isTemplate
+        ? applyTemplate(rawValue, context, profile)
+        : str(rawValue);
       const trimmed = renderedValue.trim();
       if (!trimmed) return;
       const subItems = Array.isArray(opts.subItems) ? opts.subItems : null;
@@ -965,7 +1006,7 @@
     function pushCustomGroupCard(entryId, category, label, title, list, extraKeywords, options) {
       const opts = options || {};
       const parts = (list || []).map((cf, idx) => {
-        const rendered = opts.isTemplate ? applyTemplate(cf.value, context) : str(cf.value);
+        const rendered = opts.isTemplate ? applyTemplate(cf.value, context, profile) : str(cf.value);
         return {
           key: `cf-${cf.id}`,
           label: str(cf.label).trim() || `Field ${idx + 1}`,
@@ -1404,13 +1445,13 @@
         raw: cf.value
       }))
     ];
-    const hasPromptTemplate = rawPromptItems.some((item) => /\{(company|role)\}/i.test(item.raw));
+    const hasPromptTemplate = rawPromptItems.some((item) => TEMPLATE_VAR_RE.test(item.raw));
     const promptSubItems = buildSubItems(
       'prompts',
       rawPromptItems.map((item) => ({
         key: item.key,
         label: item.label,
-        value: applyTemplate(item.raw, context)
+        value: applyTemplate(item.raw, context, profile)
       }))
     );
     if (promptSubItems.length > 0) {
@@ -1429,25 +1470,29 @@
     }
 
     // 8. Custom Fields (single consolidated card)
+    const customHasTemplate = profile.customFields.some((cf) => TEMPLATE_VAR_RE.test(cf.value));
     pushCustomGroupCard(
       'custom.card',
       'custom',
       'Custom Fields',
       'Custom Fields',
       profile.customFields,
-      ['extra', 'field', 'custom']
+      ['extra', 'field', 'custom'],
+      { isTemplate: customHasTemplate }
     );
 
     // 9. Extra Organized Sections (from unknown structured objects/arrays or custom CSV sections)
     profile.extraSections.forEach((sec, idx) => {
       const title = sec.title.trim() || `Extra Section ${idx + 1}`;
+      const secHasTemplate = (sec.items || []).some((item) => TEMPLATE_VAR_RE.test(item.value));
       pushCustomGroupCard(
         `extraSection.${sec.id}`,
         'custom',
         title,
         title,
         sec.items,
-        ['extra', 'section', title.toLowerCase()]
+        ['extra', 'section', title.toLowerCase()],
+        { isTemplate: secHasTemplate }
       );
     });
 

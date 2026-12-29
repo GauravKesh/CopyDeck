@@ -17,9 +17,12 @@
     dateFormat: 'YYYY-MM-DD',
     appliedLog: [],
     theme: 'system',
+    settings: Storage.normalizeSettings ? Storage.normalizeSettings({}) : {},
     contextOpen: false,
     aiOpen: false,
     activeMode: 'index',
+    lastNonSettingsMode: 'index',
+    activeSettingsTab: 'privacy',
     activeCategory: 'all',
     searchQuery: '',
     focusedIndex: -1,
@@ -27,7 +30,9 @@
     copiedId: null,
     saveTimer: null,
     contextSaveTimer: null,
-    toastTimer: null
+    toastTimer: null,
+    clipboardClearTimer: null,
+    lastCopiedText: ''
   };
 
   const els = {};
@@ -44,9 +49,12 @@
     els.tabIndexBtn = $('tabIndexBtn');
     els.tabEditBtn = $('tabEditBtn');
     els.tabAppliedBtn = $('tabAppliedBtn');
+    els.privacyBlurBtn = $('privacyBlurBtn');
+    els.lockAppBtn = $('lockAppBtn');
     els.themeToggleBtn = $('themeToggleBtn');
     els.openFullBtn = $('openFullBtn');
     els.expandLayoutBtn = $('expandLayoutBtn');
+    els.openSettingsBtn = $('openSettingsBtn');
     els.topbarSearchSlot = $('topbarSearchSlot');
     els.indexView = $('indexView');
     els.searchPanel = $('searchPanel');
@@ -111,6 +119,41 @@
     els.appDialogInput = $('appDialogInput');
     els.appDialogCancelBtn = $('appDialogCancelBtn');
     els.appDialogConfirmBtn = $('appDialogConfirmBtn');
+    els.lockOverlay = $('lockOverlay');
+    els.unlockVaultForm = $('unlockVaultForm');
+    els.unlockPassInput = $('unlockPassInput');
+    els.unlockError = $('unlockError');
+    els.appLockStatusBadge = $('appLockStatusBadge');
+    els.enableAppLockBtn = $('enableAppLockBtn');
+    els.changeAppLockBtn = $('changeAppLockBtn');
+    els.lockNowBtn = $('lockNowBtn');
+    els.disableAppLockBtn = $('disableAppLockBtn');
+    els.settingsView = $('settingsView');
+    els.settingsNav = $('settingsNav');
+    els.closeSettingsBtn = $('closeSettingsBtn');
+    els.settingsLockBadge = $('settingsLockBadge');
+    els.settingsEnableLockBtn = $('settingsEnableLockBtn');
+    els.settingsChangeLockBtn = $('settingsChangeLockBtn');
+    els.settingsLockNowBtn = $('settingsLockNowBtn');
+    els.settingsDisableLockBtn = $('settingsDisableLockBtn');
+    els.settingsPrivacyKeyBtn = $('settingsPrivacyKeyBtn');
+    els.set_privacyBlur = $('set_privacyBlur');
+    els.privacyBlurChips = $('privacyBlurChips');
+    els.blurSelectAllBtn = $('blurSelectAllBtn');
+    els.blurDefaultsBtn = $('blurDefaultsBtn');
+    els.blurSelectNoneBtn = $('blurSelectNoneBtn');
+    els.set_autoClearClipboardSec = $('set_autoClearClipboardSec');
+    els.set_skipSensitiveAutofill = $('set_skipSensitiveAutofill');
+    els.set_enableContextMenu = $('set_enableContextMenu');
+    els.set_theme = $('set_theme');
+    els.set_defaultView = $('set_defaultView');
+    els.set_dateFormat = $('set_dateFormat');
+    els.set_compactDensity = $('set_compactDensity');
+    els.set_showShortcutBadges = $('set_showShortcutBadges');
+    els.set_wideView = $('set_wideView');
+    els.set_autofillPrompts = $('set_autofillPrompts');
+    els.set_autofillOverwrite = $('set_autofillOverwrite');
+    els.resetSettingsBtn = $('resetSettingsBtn');
   }
 
   function showToast(message, isError) {
@@ -123,19 +166,41 @@
     }, 1700);
   }
 
+  function scheduleClipboardAutoClear(copiedText) {
+    clearTimeout(state.clipboardClearTimer);
+    const sec = Number(state.settings && state.settings.autoClearClipboardSec) || 0;
+    if (!sec || !copiedText) return;
+    state.lastCopiedText = copiedText;
+    state.clipboardClearTimer = setTimeout(async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const current = await navigator.clipboard.readText();
+          if (current !== state.lastCopiedText) return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText('');
+        }
+        state.lastCopiedText = '';
+      } catch {
+        // Ignore if clipboard read/write is unavailable in backgrounded popup
+      }
+    }, sec * 1000);
+  }
+
   async function writeClipboardText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
-      return;
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
     }
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    ta.remove();
+    scheduleClipboardAutoClear(text);
   }
 
   async function copyRawWithToast(text, successMessage) {
@@ -323,7 +388,7 @@
     if (!els.searchRow || !els.searchPanel || !els.topbarSearchSlot) return;
     const isFull = document.body.classList.contains('full-mode');
     const shouldMoveToHeader =
-      isFull && state.activeMode === 'index' && window.innerWidth >= 820;
+      isFull && state.activeMode === 'index' && window.innerWidth >= 860;
     const wasFocused = document.activeElement === els.searchInput;
     const targetParent = shouldMoveToHeader ? els.topbarSearchSlot : els.searchPanel;
 
@@ -341,10 +406,16 @@
   }
 
   function setMode(mode) {
-    state.activeMode = mode === 'edit' || mode === 'applied' ? mode : 'index';
+    const validModes = new Set(['index', 'edit', 'applied', 'settings']);
+    const nextMode = validModes.has(mode) ? mode : 'index';
+    if (nextMode === 'settings' && state.activeMode !== 'settings') {
+      state.lastNonSettingsMode = state.activeMode || 'index';
+    }
+    state.activeMode = nextMode;
     const isIndex = state.activeMode === 'index';
     const isEdit = state.activeMode === 'edit';
     const isApplied = state.activeMode === 'applied';
+    const isSettings = state.activeMode === 'settings';
 
     els.tabIndexBtn.classList.toggle('active', isIndex);
     els.tabIndexBtn.setAttribute('aria-selected', String(isIndex));
@@ -353,9 +424,17 @@
     els.tabAppliedBtn.classList.toggle('active', isApplied);
     els.tabAppliedBtn.setAttribute('aria-selected', String(isApplied));
 
+    if (els.openSettingsBtn) {
+      els.openSettingsBtn.classList.toggle('active', isSettings);
+      els.openSettingsBtn.setAttribute('aria-pressed', String(isSettings));
+    }
+
     els.indexView.classList.toggle('active', isIndex);
     els.editView.classList.toggle('active', isEdit);
     els.appliedView.classList.toggle('active', isApplied);
+    if (els.settingsView) {
+      els.settingsView.classList.toggle('active', isSettings);
+    }
     syncSearchPlacement();
 
     if (isIndex) {
@@ -364,9 +443,11 @@
     } else if (isEdit) {
       updateIndexCount();
       updateScrollspy();
-    } else {
+    } else if (isApplied) {
       updateIndexCount();
       renderAppliedLog();
+    } else if (isSettings) {
+      applySettingsToUi();
     }
   }
 
@@ -383,6 +464,135 @@
     closeDropdownMenu(els.profileMenu, els.profileSelectBtn);
   }
 
+  const customSelectRegistry = new Map();
+
+  function closeAllCustomSelects(exceptWrap) {
+    document.querySelectorAll('.custom-select-wrap.open').forEach((wrap) => {
+      if (wrap === exceptWrap) return;
+      wrap.classList.remove('open');
+      const row = wrap.closest('.settings-row');
+      if (row) row.classList.remove('menu-open');
+      const ctxField = wrap.closest('.context-field');
+      if (ctxField) ctxField.classList.remove('menu-open');
+      const menu = wrap.querySelector('.custom-select-menu');
+      const trigger = wrap.querySelector('.custom-select-trigger');
+      closeDropdownMenu(menu, trigger);
+    });
+  }
+
+  function syncCustomSelect(selectEl) {
+    const entry = customSelectRegistry.get(selectEl);
+    if (!entry) return;
+    const { labelEl, menuEl } = entry;
+    const selectedOpt = selectEl.options[selectEl.selectedIndex] || selectEl.options[0];
+    if (labelEl) {
+      labelEl.textContent = selectedOpt ? selectedOpt.textContent : '';
+    }
+    if (menuEl) {
+      menuEl.querySelectorAll('[data-select-value]').forEach((btn) => {
+        const match = btn.getAttribute('data-select-value') === selectEl.value;
+        btn.classList.toggle('active', match);
+        btn.setAttribute('aria-selected', String(match));
+      });
+    }
+  }
+
+  function enhanceCustomSelect(selectEl) {
+    if (!selectEl || customSelectRegistry.has(selectEl)) return;
+    const isInline = selectEl.classList.contains('inline-select');
+
+    const wrap = document.createElement('div');
+    wrap.className = `custom-select-wrap${isInline ? ' is-inline' : ''}`;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = isInline ? 'custom-select-trigger inline' : 'custom-select-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (selectEl.getAttribute('aria-label')) {
+      trigger.setAttribute('aria-label', selectEl.getAttribute('aria-label'));
+    }
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'custom-select-label';
+    const chevron = createSvgFromSpecs(['<path d="m6 9 6 6 6-6"/>'], 'select-chevron');
+    trigger.append(labelEl, chevron);
+
+    const menuEl = document.createElement('div');
+    menuEl.className = 'more-menu custom-select-menu hidden';
+    menuEl.setAttribute('role', 'listbox');
+
+    Array.from(selectEl.options).forEach((opt) => {
+      const itemBtn = document.createElement('button');
+      itemBtn.type = 'button';
+      itemBtn.role = 'option';
+      itemBtn.className = 'more-menu-item profile-menu-item';
+      itemBtn.setAttribute('data-select-value', opt.value);
+
+      const check = document.createElement('span');
+      check.className = 'profile-menu-check';
+      check.textContent = '✓';
+
+      const textSpan = document.createElement('span');
+      textSpan.className = 'profile-menu-name';
+      textSpan.textContent = opt.textContent;
+
+      itemBtn.append(check, textSpan);
+      itemBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (selectEl.value !== opt.value) {
+          selectEl.value = opt.value;
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        syncCustomSelect(selectEl);
+        closeAllCustomSelects();
+      });
+      menuEl.appendChild(itemBtn);
+    });
+
+    const toggleMenu = (ev) => {
+      ev.stopPropagation();
+      const willOpen = menuEl.classList.contains('hidden');
+      closeAllCustomSelects(willOpen ? wrap : null);
+      closeAllAppliedStatusMenus();
+      closeMoreMenu();
+      closeProfileMenu();
+      menuEl.classList.toggle('hidden', !willOpen);
+      trigger.setAttribute('aria-expanded', String(willOpen));
+      wrap.classList.toggle('open', willOpen);
+      const row = wrap.closest('.settings-row');
+      if (row) row.classList.toggle('menu-open', willOpen);
+      const ctxField = wrap.closest('.context-field');
+      if (ctxField) ctxField.classList.toggle('menu-open', willOpen);
+    };
+
+    trigger.addEventListener('click', toggleMenu);
+    if (selectEl.id) {
+      document.querySelectorAll(`label[for="${selectEl.id}"]`).forEach((lbl) => {
+        lbl.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          toggleMenu(ev);
+        });
+      });
+    }
+
+    selectEl.classList.add('native-select-hidden');
+    selectEl.tabIndex = -1;
+    selectEl.setAttribute('aria-hidden', 'true');
+    selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
+    wrap.append(trigger, menuEl);
+
+    customSelectRegistry.set(selectEl, { wrap, trigger, labelEl, menuEl });
+    selectEl.addEventListener('change', () => syncCustomSelect(selectEl));
+    syncCustomSelect(selectEl);
+  }
+
+  function initCustomSelects() {
+    document.querySelectorAll('select.settings-select, select.inline-select').forEach((sel) => {
+      enhanceCustomSelect(sel);
+    });
+  }
+
   function setJsonEditorError(message) {
     if (!els.jsonEditorError) return;
     if (message) {
@@ -394,8 +604,12 @@
     }
   }
 
-  function openJsonEditor({ empty = false } = {}) {
+  async function openJsonEditor({ empty = false } = {}) {
     closeMoreMenu();
+    if (!empty && state.settings && state.settings.privacyBlur) {
+      const ok = await promptTurnOffPrivacyBlur('Turn off Privacy Blur to view and edit raw profile JSON.');
+      if (!ok) return;
+    }
     if (state.activeMode !== 'edit') {
       setMode('edit');
     }
@@ -721,9 +935,14 @@
       card.appendChild(top);
 
       if (hasSubItems) {
+        const blurFieldsSet = getBlurFieldsSet();
         const titleEl = document.createElement('div');
         titleEl.className = 'card-title';
         titleEl.textContent = entry.title || entry.label;
+        const titleBlurCat = getCardTitleBlurCategory(entry);
+        if (titleBlurCat && blurFieldsSet.has(titleBlurCat)) {
+          titleEl.setAttribute('data-sensitive', 'true');
+        }
         card.appendChild(titleEl);
 
         const subList = document.createElement('div');
@@ -750,6 +969,10 @@
           row.type = 'button';
           row.className = `subitem-row${state.copiedId === sub.id ? ' copied' : ''}`;
           row.title = `Copy ${sub.label}`;
+          const blurCat = getEntryBlurCategory(entry, sub);
+          if (blurCat && blurFieldsSet.has(blurCat)) {
+            row.setAttribute('data-sensitive', 'true');
+          }
 
           const subMeta = document.createElement('span');
           subMeta.className = 'subitem-meta';
@@ -824,6 +1047,10 @@
         const valEl = document.createElement('div');
         valEl.className = 'card-value';
         valEl.textContent = entry.value;
+        const blurCat = getEntryBlurCategory(entry, null);
+        if (blurCat && getBlurFieldsSet().has(blurCat)) {
+          valEl.setAttribute('data-sensitive', 'true');
+        }
         card.appendChild(valEl);
 
         if (entry.multiline) {
@@ -894,6 +1121,9 @@
     }
     input.value = value || '';
     input.placeholder = placeholder || '';
+    if (opts.blurCat) {
+      input.setAttribute('data-blur-cat', opts.blurCat);
+    }
     input.addEventListener('input', () => {
       opts.onChange(input.value);
       scheduleProfileSave();
@@ -975,6 +1205,7 @@
       grid.className = 'grid-2';
       grid.append(
         createField('Platform Name', item.platform, 'e.g. LeetCode, Kaggle, Medium', {
+          blurCat: 'links.other',
           onChange: (val) => {
             item.platform = val;
             title.textContent = val.trim() || `Social Link ${idx + 1}`;
@@ -982,6 +1213,7 @@
         }),
         createField('Profile URL', item.url, 'https://...', {
           type: 'url',
+          blurCat: 'links.other',
           onChange: (val) => {
             item.url = val;
           }
@@ -993,6 +1225,278 @@
     });
   }
 
+  const PERSONAL_SUBKEY_TO_BLUR_CAT = {
+    title: 'personal.title',
+    fullName: 'personal.name',
+    firstName: 'personal.name',
+    middleName: 'personal.name',
+    lastName: 'personal.name',
+    suffix: 'personal.name',
+    email: 'personal.email',
+    mobile: 'personal.mobile',
+    dob: 'personal.dob',
+    address: 'personal.address',
+    city: 'personal.city',
+    state: 'personal.state',
+    postalCode: 'personal.postalCode',
+    country: 'personal.country'
+  };
+
+  function getBlurFieldsSet() {
+    const fields =
+      state.settings && Array.isArray(state.settings.privacyBlurFields)
+        ? state.settings.privacyBlurFields
+        : Storage.DEFAULT_SETTINGS.privacyBlurFields;
+    return new Set(fields);
+  }
+
+  function getCardTitleBlurCategory(entry) {
+    switch (entry.category) {
+      case 'personal':
+        return 'personal.name';
+      case 'education':
+        return 'edu.institution';
+      case 'experience':
+        return 'exp.company';
+      case 'projects':
+        return 'proj.name';
+      case 'oss':
+        return 'oss.project';
+      case 'certifications':
+        return 'cert.name';
+      case 'custom':
+        return String(entry.id || '').startsWith('extraSection.') ? 'custom.sections' : 'custom.fields';
+      default:
+        return null;
+    }
+  }
+
+  function getEntryBlurCategory(entry, sub) {
+    if (sub && sub.key) {
+      if (
+        sub.key.startsWith('custom.') ||
+        sub.key.startsWith('field.') ||
+        sub.key.startsWith('cf-') ||
+        sub.key.startsWith('extra.')
+      ) {
+        return entry.category === 'prompts' && sub.key.startsWith('custom.')
+          ? 'prompts.custom'
+          : 'custom.fields';
+      }
+      if (entry.category === 'personal') {
+        return PERSONAL_SUBKEY_TO_BLUR_CAT[sub.key] || null;
+      }
+      if (entry.category === 'links') {
+        if (sub.key === 'linkedin') return 'links.linkedin';
+        if (sub.key === 'github') return 'links.github';
+        if (sub.key === 'portfolio') return 'links.portfolio';
+        if (sub.key === 'twitter') return 'links.twitter';
+        return 'links.other';
+      }
+      if (entry.category === 'education') {
+        if (sub.key === 'institution') return 'edu.institution';
+        if (sub.key === 'location') return 'edu.location';
+        if (sub.key === 'degree' || sub.key === 'branch') return 'edu.degree';
+        if (sub.key === 'joiningDate' || sub.key === 'passingDate') return 'edu.dates';
+        if (sub.key === 'score') return 'edu.score';
+        if (sub.key === 'subjectMarks') return 'edu.subjectMarks';
+      }
+      if (entry.category === 'experience') {
+        if (sub.key === 'company') return 'exp.company';
+        if (sub.key === 'role') return 'exp.role';
+        if (sub.key === 'startDate' || sub.key === 'endDate' || sub.key === 'duration') return 'exp.dates';
+        if (sub.key === 'location') return 'exp.location';
+        if (sub.key === 'description') return 'exp.description';
+      }
+      if (entry.category === 'skills') {
+        if (sub.key === 'all') return 'skills.all';
+        if (sub.key === 'languages') return 'skills.languages';
+        if (sub.key === 'frontend') return 'skills.frontend';
+        if (sub.key === 'backend') return 'skills.backend';
+        if (sub.key === 'frameworks') return 'skills.frameworks';
+        if (sub.key === 'tools') return 'skills.tools';
+        if (sub.key === 'coreCs') return 'skills.coreCs';
+        if (sub.key === 'other') return 'skills.other';
+      }
+      if (entry.category === 'projects') {
+        if (sub.key === 'name') return 'proj.name';
+        if (sub.key === 'techStack') return 'proj.techStack';
+        if (sub.key === 'liveUrl' || sub.key === 'repoUrl') return 'proj.urls';
+        if (sub.key === 'description') return 'proj.description';
+      }
+      if (entry.category === 'oss') {
+        if (sub.key === 'project') return 'oss.project';
+        if (sub.key === 'role') return 'oss.role';
+        if (sub.key === 'url') return 'oss.url';
+        if (sub.key === 'description') return 'oss.description';
+      }
+      if (entry.category === 'certifications') {
+        if (sub.key === 'name') return 'cert.name';
+        if (sub.key === 'issuer') return 'cert.issuer';
+        if (sub.key === 'issueDate') return 'cert.issueDate';
+        if (sub.key === 'credentialId') return 'cert.credentialId';
+        if (sub.key === 'credentialUrl') return 'cert.credentialUrl';
+      }
+      if (entry.category === 'prompts') {
+        if (sub.key === 'whyJoin') return 'prompts.whyJoin';
+        if (sub.key === 'strengths') return 'prompts.strengths';
+        return 'prompts.custom';
+      }
+      if (entry.category === 'custom') {
+        return String(entry.id || '').startsWith('extraSection.') ? 'custom.sections' : 'custom.fields';
+      }
+    }
+
+    const eid = String(entry.id || '');
+    switch (entry.category) {
+      case 'personal': {
+        const subKey = eid.includes('.') ? eid.split('.')[1] : '';
+        return PERSONAL_SUBKEY_TO_BLUR_CAT[subKey] || null;
+      }
+      case 'links': {
+        if (eid === 'links.linkedin') return 'links.linkedin';
+        if (eid === 'links.github') return 'links.github';
+        if (eid === 'links.portfolio') return 'links.portfolio';
+        if (eid === 'links.twitter') return 'links.twitter';
+        return 'links.other';
+      }
+      case 'education':
+        return 'edu.score';
+      case 'experience':
+        return 'exp.description';
+      case 'skills':
+        return 'skills.all';
+      case 'projects':
+        return 'proj.description';
+      case 'oss':
+        return 'oss.description';
+      case 'certifications':
+        return 'cert.name';
+      case 'prompts':
+        if (eid === 'prompts.whyJoin') return 'prompts.whyJoin';
+        if (eid === 'prompts.strengths') return 'prompts.strengths';
+        return 'prompts.custom';
+      case 'custom':
+        return eid.startsWith('extraSection.') ? 'custom.sections' : 'custom.fields';
+      default:
+        return null;
+    }
+  }
+
+  function tagEditBlurCategories() {
+    const staticFieldMap = {
+      personal_title: 'personal.title',
+      personal_firstName: 'personal.name',
+      personal_middleName: 'personal.name',
+      personal_lastName: 'personal.name',
+      personal_suffix: 'personal.name',
+      personal_fullName: 'personal.name',
+      personal_email: 'personal.email',
+      personal_mobile: 'personal.mobile',
+      personal_dob: 'personal.dob',
+      personal_address: 'personal.address',
+      personal_city: 'personal.city',
+      personal_state: 'personal.state',
+      personal_postalCode: 'personal.postalCode',
+      personal_country: 'personal.country',
+      links_linkedin: 'links.linkedin',
+      links_github: 'links.github',
+      links_portfolio: 'links.portfolio',
+      links_twitter: 'links.twitter',
+      skills_languages: 'skills.languages',
+      skills_frontend: 'skills.frontend',
+      skills_backend: 'skills.backend',
+      skills_frameworks: 'skills.frameworks',
+      skills_tools: 'skills.tools',
+      skills_coreCs: 'skills.coreCs',
+      skills_other: 'skills.other',
+      prompts_whyJoin: 'prompts.whyJoin',
+      prompts_strengths: 'prompts.strengths'
+    };
+    Object.entries(staticFieldMap).forEach(([id, cat]) => {
+      const el = $(id);
+      if (el) el.setAttribute('data-blur-cat', cat);
+    });
+  }
+
+  let activeDragState = null;
+
+  function attachCardDragReorder(card, titleGroup, listArray, idx, onAfterReorder) {
+    if (!Array.isArray(listArray) || listArray.length < 2) return;
+    card.draggable = true;
+
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle';
+    handle.title = 'Drag to reorder';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.appendChild(
+      createSvgFromSpecs(
+        [
+          '<circle cx="9" cy="6" r="1"/>',
+          '<circle cx="15" cy="6" r="1"/>',
+          '<circle cx="9" cy="12" r="1"/>',
+          '<circle cx="15" cy="12" r="1"/>',
+          '<circle cx="9" cy="18" r="1"/>',
+          '<circle cx="15" cy="18" r="1"/>'
+        ],
+        'icon-svg'
+      )
+    );
+    titleGroup.prepend(handle);
+
+    card.addEventListener('dragstart', (ev) => {
+      activeDragState = { listArray, fromIdx: idx };
+      card.classList.add('dragging');
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', String(idx));
+      }
+    });
+
+    card.addEventListener('dragover', (ev) => {
+      if (!activeDragState || activeDragState.listArray !== listArray || activeDragState.fromIdx === idx) {
+        return;
+      }
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      const rect = card.getBoundingClientRect();
+      const before = ev.clientY < rect.top + rect.height / 2;
+      card.classList.toggle('drag-over-above', before);
+      card.classList.toggle('drag-over-below', !before);
+    });
+
+    card.addEventListener('dragleave', () => {
+      card.classList.remove('drag-over-above', 'drag-over-below');
+    });
+
+    card.addEventListener('drop', (ev) => {
+      if (!activeDragState || activeDragState.listArray !== listArray) return;
+      ev.preventDefault();
+      const fromIdx = activeDragState.fromIdx;
+      const rect = card.getBoundingClientRect();
+      const before = ev.clientY < rect.top + rect.height / 2;
+      card.classList.remove('drag-over-above', 'drag-over-below');
+      if (fromIdx === idx) return;
+
+      let toIdx = before ? idx : idx + 1;
+      if (fromIdx < toIdx) toIdx -= 1;
+      if (fromIdx === toIdx) return;
+
+      const [moved] = listArray.splice(fromIdx, 1);
+      listArray.splice(toIdx, 0, moved);
+      activeDragState = null;
+      onAfterReorder();
+      scheduleProfileSave();
+    });
+
+    card.addEventListener('dragend', () => {
+      activeDragState = null;
+      document.querySelectorAll('.subcard.dragging, .subcard.drag-over-above, .subcard.drag-over-below').forEach((el) => {
+        el.classList.remove('dragging', 'drag-over-above', 'drag-over-below');
+      });
+    });
+  }
+
   function renderExperiencesEditor() {
     els.experiencesList.replaceChildren();
     state.profile.experiences.forEach((exp, idx) => {
@@ -1001,9 +1505,14 @@
 
       const header = document.createElement('div');
       header.className = 'subcard-header';
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'subcard-title-group';
       const title = document.createElement('h3');
       title.className = 'subcard-title';
       title.textContent = exp.company.trim() || `Experience ${idx + 1}`;
+      titleGroup.appendChild(title);
+
+      attachCardDragReorder(card, titleGroup, state.profile.experiences, idx, renderExperiencesEditor);
 
       const btnRow = document.createElement('div');
       btnRow.style.display = 'flex';
@@ -1036,30 +1545,34 @@
       });
       btnRow.appendChild(delBtn);
 
-      header.append(title, btnRow);
+      header.append(titleGroup, btnRow);
 
       const grid = document.createElement('div');
       grid.className = 'grid-2';
       grid.append(
         createField('Company / Organization', exp.company, 'Company name', {
+          blurCat: 'exp.company',
           onChange: (val) => {
             exp.company = val;
             title.textContent = val.trim() || `Experience ${idx + 1}`;
           }
         }),
         createField('Role / Title', exp.role, 'Software Engineer', {
+          blurCat: 'exp.role',
           onChange: (val) => {
             exp.role = val;
           }
         }),
         createField('Start Date', exp.startDate, 'YYYY-MM-DD (e.g. 2023-07-01)', {
           datePicker: true,
+          blurCat: 'exp.dates',
           onChange: (val) => {
             exp.startDate = val;
           }
         }),
         createField('End Date', exp.endDate, 'YYYY-MM-DD or Present', {
           datePicker: true,
+          blurCat: 'exp.dates',
           onChange: (val) => {
             exp.endDate = val;
           }
@@ -1067,6 +1580,7 @@
       );
 
       const locationField = createField('Location', exp.location, 'Bengaluru / Remote', {
+        blurCat: 'exp.location',
         onChange: (val) => {
           exp.location = val;
         }
@@ -1079,6 +1593,7 @@
         {
           multiline: true,
           rows: 3,
+          blurCat: 'exp.description',
           onChange: (val) => {
             exp.description = val;
           }
@@ -1122,12 +1637,14 @@
       grid.className = 'grid-2';
       grid.append(
         createField('Project / Repository', oss.project, 'org/repo-name', {
+          blurCat: 'oss.project',
           onChange: (val) => {
             oss.project = val;
             title.textContent = val.trim() || `Contribution ${idx + 1}`;
           }
         }),
         createField('Role / Type', oss.role, 'Contributor / Maintainer', {
+          blurCat: 'oss.role',
           onChange: (val) => {
             oss.role = val;
           }
@@ -1136,6 +1653,7 @@
 
       const urlField = createField('PR / Repository URL', oss.url, 'https://github.com/...', {
         type: 'url',
+        blurCat: 'oss.url',
         onChange: (val) => {
           oss.url = val;
         }
@@ -1148,6 +1666,7 @@
         {
           multiline: true,
           rows: 2,
+          blurCat: 'oss.description',
           onChange: (val) => {
             oss.description = val;
           }
@@ -1174,9 +1693,35 @@
 
       const header = document.createElement('div');
       header.className = 'subcard-header';
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'subcard-title-group';
       const title = document.createElement('h3');
       title.className = 'subcard-title';
       title.textContent = proj.name.trim() || `Project ${idx + 1}`;
+      titleGroup.appendChild(title);
+
+      attachCardDragReorder(card, titleGroup, state.profile.projects, idx, renderProjectsEditor);
+
+      const btnRow = document.createElement('div');
+      btnRow.style.display = 'flex';
+      btnRow.style.gap = '4px';
+
+      if (idx > 0) {
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'btn btn-sm btn-secondary';
+        upBtn.textContent = '↑';
+        upBtn.title = 'Move up';
+        upBtn.addEventListener('click', () => {
+          const prev = state.profile.projects[idx - 1];
+          state.profile.projects[idx - 1] = proj;
+          state.profile.projects[idx] = prev;
+          renderProjectsEditor();
+          scheduleProfileSave();
+        });
+        btnRow.appendChild(upBtn);
+      }
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'btn btn-sm btn-danger';
@@ -1186,30 +1731,36 @@
         renderProjectsEditor();
         scheduleProfileSave();
       });
-      header.append(title, delBtn);
+      btnRow.appendChild(delBtn);
+
+      header.append(titleGroup, btnRow);
 
       const grid = document.createElement('div');
       grid.className = 'grid-2';
       grid.append(
         createField('Project Name', proj.name, 'e.g. CopyDeck', {
+          blurCat: 'proj.name',
           onChange: (val) => {
             proj.name = val;
             title.textContent = val.trim() || `Project ${idx + 1}`;
           }
         }),
         createField('Tech Stack', proj.techStack, 'e.g. Go, React, PostgreSQL', {
+          blurCat: 'proj.techStack',
           onChange: (val) => {
             proj.techStack = val;
           }
         }),
         createField('Live URL', proj.liveUrl, 'https://...', {
           type: 'url',
+          blurCat: 'proj.urls',
           onChange: (val) => {
             proj.liveUrl = val;
           }
         }),
         createField('Repository URL', proj.repoUrl, 'https://github.com/...', {
           type: 'url',
+          blurCat: 'proj.urls',
           onChange: (val) => {
             proj.repoUrl = val;
           }
@@ -1223,6 +1774,7 @@
         {
           multiline: true,
           rows: 2,
+          blurCat: 'proj.description',
           onChange: (val) => {
             proj.description = val;
           }
@@ -1267,23 +1819,27 @@
       grid.className = 'grid-2';
       grid.append(
         createField('Certification Name', cert.name, 'e.g. AWS Solutions Architect', {
+          blurCat: 'cert.name',
           onChange: (val) => {
             cert.name = val;
             title.textContent = val.trim() || `Certification ${idx + 1}`;
           }
         }),
         createField('Issuing Organization', cert.issuer, 'e.g. Amazon Web Services', {
+          blurCat: 'cert.issuer',
           onChange: (val) => {
             cert.issuer = val;
           }
         }),
         createField('Issue Date', cert.issueDate, 'YYYY-MM-DD', {
           datePicker: true,
+          blurCat: 'cert.issueDate',
           onChange: (val) => {
             cert.issueDate = val;
           }
         }),
         createField('Credential ID', cert.credentialId, 'Optional ID', {
+          blurCat: 'cert.credentialId',
           onChange: (val) => {
             cert.credentialId = val;
           }
@@ -1292,6 +1848,7 @@
 
       const urlField = createField('Credential URL', cert.credentialUrl, 'https://...', {
         type: 'url',
+        blurCat: 'cert.credentialUrl',
         onChange: (val) => {
           cert.credentialUrl = val;
         }
@@ -1333,6 +1890,7 @@
       card.append(
         header,
         createField('Prompt Title / Question', cp.title, 'e.g. Tell me about yourself', {
+          blurCat: 'prompts.custom',
           onChange: (val) => {
             cp.title = val;
             title.textContent = val.trim() || `Prompt ${idx + 1}`;
@@ -1341,6 +1899,7 @@
         createField('Answer', cp.answer, 'Your saved response...', {
           multiline: true,
           rows: 2,
+          blurCat: 'prompts.custom',
           onChange: (val) => {
             cp.answer = val;
           }
@@ -1371,9 +1930,37 @@
 
       const header = document.createElement('div');
       header.className = 'subcard-header';
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'subcard-title-group';
       const title = document.createElement('h3');
       title.className = 'subcard-title';
       title.textContent = cf.label.trim() || `Field ${idx + 1}`;
+      titleGroup.appendChild(title);
+
+      attachCardDragReorder(card, titleGroup, list, idx, () =>
+        renderKeyValueList(containerEl, list, ph)
+      );
+
+      const btnRow = document.createElement('div');
+      btnRow.style.display = 'flex';
+      btnRow.style.gap = '4px';
+
+      if (idx > 0) {
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'btn btn-sm btn-secondary';
+        upBtn.textContent = '↑';
+        upBtn.title = 'Move up';
+        upBtn.addEventListener('click', () => {
+          const prev = list[idx - 1];
+          list[idx - 1] = cf;
+          list[idx] = prev;
+          renderKeyValueList(containerEl, list, ph);
+          scheduleProfileSave();
+        });
+        btnRow.appendChild(upBtn);
+      }
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'btn btn-sm btn-danger';
@@ -1383,12 +1970,16 @@
         renderKeyValueList(containerEl, list, ph);
         scheduleProfileSave();
       });
-      header.append(title, delBtn);
+      btnRow.appendChild(delBtn);
+
+      header.append(titleGroup, btnRow);
 
       const grid = document.createElement('div');
       grid.className = 'grid-2';
+      const kvBlurCat = ph.blurCat || 'custom.fields';
       grid.append(
         createField('Label', cf.label, ph.label || 'e.g. Notice Period / Expected CTC', {
+          blurCat: kvBlurCat,
           onChange: (val) => {
             cf.label = val;
             title.textContent = val.trim() || `Field ${idx + 1}`;
@@ -1397,6 +1988,7 @@
         createField('Value', cf.value, ph.value || 'e.g. Immediate / 30 days', {
           multiline: Boolean(ph.multiline),
           rows: 2,
+          blurCat: kvBlurCat,
           onChange: (val) => {
             cf.value = val;
           }
@@ -1422,9 +2014,14 @@
 
       const header = document.createElement('div');
       header.className = 'subcard-header';
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'subcard-title-group';
       const title = document.createElement('h3');
       title.className = 'subcard-title';
-      title.textContent = sec.title.trim() || `Extra Section ${idx + 1}`;
+      title.textContent = sec.title.trim() || `Custom Section ${idx + 1}`;
+      titleGroup.appendChild(title);
+
+      attachCardDragReorder(card, titleGroup, sections, idx, renderExtraSectionsEditor);
 
       const btnRow = document.createElement('div');
       btnRow.className = 'section-actions';
@@ -1450,16 +2047,30 @@
       });
 
       btnRow.append(addItemBtn, delBtn);
-      header.append(title, btnRow);
+      header.append(titleGroup, btnRow);
+
+      const titleField = createField(
+        'Section Title',
+        sec.title,
+        'e.g. Hackathons, Publications, Volunteering',
+        {
+          blurCat: 'custom.sections',
+          onChange: (val) => {
+            sec.title = val;
+            title.textContent = val.trim() || `Custom Section ${idx + 1}`;
+          }
+        }
+      );
 
       const itemsContainer = document.createElement('div');
       itemsContainer.className = 'repeatable-list';
       renderKeyValueList(itemsContainer, sec.items, {
-        label: 'Field',
-        value: 'Value'
+        label: 'Field (e.g. Event / Paper)',
+        value: 'Value / Details',
+        blurCat: 'custom.sections'
       });
 
-      card.append(header, itemsContainer);
+      card.append(header, titleField, itemsContainer);
       els.extraSectionsList.appendChild(card);
     });
   }
@@ -1514,6 +2125,7 @@
     if (opts.editableLevel) {
       card.appendChild(
         createField('Level / Label', eduObj.level, 'e.g. Masters / Diploma', {
+          blurCat: 'edu.degree',
           onChange: (val) => {
             eduObj.level = val;
             title.textContent = val.trim() || opts.fallbackTitle;
@@ -1526,33 +2138,39 @@
     grid.className = 'grid-2';
     grid.append(
       createField('University / School Name', eduObj.institution, opts.institutionPlaceholder || 'School or University name', {
+        blurCat: 'edu.institution',
         onChange: (val) => {
           eduObj.institution = val;
         }
       }),
       createField('Location', eduObj.location, 'e.g. Bengaluru, Karnataka', {
+        blurCat: 'edu.location',
         onChange: (val) => {
           eduObj.location = val;
         }
       }),
       createField('Degree', eduObj.degree, opts.degreePlaceholder || 'e.g. 10th / 12th / B.Tech', {
+        blurCat: 'edu.degree',
         onChange: (val) => {
           eduObj.degree = val;
         }
       }),
       createField('Branch / Stream', eduObj.branch, opts.branchPlaceholder || 'e.g. Science / CSE', {
+        blurCat: 'edu.degree',
         onChange: (val) => {
           eduObj.branch = val;
         }
       }),
       createField('Date of Joining', eduObj.joiningDate, 'YYYY-MM-DD (e.g. 2019-08-01)', {
         datePicker: true,
+        blurCat: 'edu.dates',
         onChange: (val) => {
           eduObj.joiningDate = val;
         }
       }),
       createField('Date of Passing', eduObj.passingDate, 'YYYY-MM-DD (e.g. 2023-05-30)', {
         datePicker: true,
+        blurCat: 'edu.dates',
         onChange: (val) => {
           eduObj.passingDate = val;
         }
@@ -1560,6 +2178,7 @@
     );
 
     const scoreField = createField('CGPA or Percentage', eduObj.score, 'e.g. 8.92 CGPA or 95.4%', {
+      blurCat: 'edu.score',
       onChange: (val) => {
         eduObj.score = val;
       }
@@ -1572,6 +2191,7 @@
       {
         multiline: true,
         rows: 2,
+        blurCat: 'edu.subjectMarks',
         onChange: (val) => {
           eduObj.subjectMarks = val;
         }
@@ -1706,6 +2326,8 @@
     renderCustomFieldsEditor();
     renderExtraSectionsEditor();
     renderSectionCustomFieldsEditors();
+    tagEditBlurCategories();
+    applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
   }
 
   function scheduleProfileSave() {
@@ -1761,6 +2383,10 @@
     els.appliedList.classList.remove('hidden');
     els.appliedEmptyState.classList.add('hidden');
 
+    const blurSet = getBlurFieldsSet();
+    const blurCompany = blurSet.has('applied.company');
+    const blurMeta = blurSet.has('applied.meta');
+    const blurUrl = blurSet.has('applied.url');
     list.forEach((item, idx) => {
       const card = document.createElement('div');
       card.className = 'applied-card';
@@ -1772,11 +2398,13 @@
       const comp = document.createElement('div');
       comp.className = 'applied-company';
       comp.textContent = item.role ? `${item.company} — ${item.role}` : item.company;
+      if (blurCompany) comp.setAttribute('data-sensitive', 'true');
 
       const meta = document.createElement('div');
       meta.className = 'applied-meta';
       const dateLabel = item.appliedAt ? item.appliedAt.slice(0, 10) : '';
       meta.textContent = [item.profileName || 'Default', dateLabel].filter(Boolean).join(' · ');
+      if (blurMeta) meta.setAttribute('data-sensitive', 'true');
 
       info.append(comp, meta);
 
@@ -1788,6 +2416,7 @@
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.textContent = safeUrl;
+        if (blurUrl) link.setAttribute('data-sensitive', 'true');
         info.appendChild(link);
       }
 
@@ -1843,6 +2472,7 @@
 
       statusBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        closeAllCustomSelects();
         closeAllAppliedStatusMenus(statusWrap);
         const willOpen = statusMenu.classList.contains('hidden');
         statusMenu.classList.toggle('hidden', !willOpen);
@@ -1990,18 +2620,36 @@
     if (!tab) return;
     try {
       const values = Autofill.buildAutofillValues(state.profile, getRenderContext());
+      const s = state.settings || {};
+      if (s.skipSensitiveAutofill) {
+        delete values.mobile;
+        delete values.dob;
+        delete values.address;
+        delete values.postalCode;
+      }
+      if (s.autofillPrompts === false) {
+        delete values.whyJoin;
+        delete values.strengths;
+      }
       const rules = Autofill.getSerializableRules();
+      const fillOptions = {
+        overwriteExisting: Boolean(s.autofillOverwrite)
+      };
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: Autofill.runPageAutofillInTab,
-        args: [values, rules]
+        args: [values, rules, fillOptions]
       });
       const res = results && results[0] && results[0].result;
       const count = res && typeof res.filledCount === 'number' ? res.filledCount : 0;
       if (count > 0) {
         showToast(`Filled ${count} ${count === 1 ? 'field' : 'fields'}`);
       } else {
-        showToast('No matching empty fields found on page');
+        showToast(
+          fillOptions.overwriteExisting
+            ? 'No matching fields found on page'
+            : 'No matching empty fields found on page'
+        );
       }
     } catch {
       showToast('Cannot autofill this page (restricted URL)', true);
@@ -2054,13 +2702,28 @@
 
     els.expandLayoutBtn.addEventListener('click', () => {
       const nextWide = !document.body.classList.contains('wide-view');
-      applyWideView(nextWide);
-      try {
-        window.localStorage.setItem('copydeck_wide_view', nextWide ? '1' : '0');
-      } catch {
-        // ignore storage errors
+      updateSetting({ wideView: nextWide });
+    });
+
+    els.openSettingsBtn.addEventListener('click', () => {
+      closeMoreMenu();
+      closeProfileMenu();
+      if (state.activeMode === 'settings') {
+        closeSettingsView();
+      } else {
+        openSettingsView();
       }
     });
+
+    els.closeSettingsBtn.addEventListener('click', closeSettingsView);
+
+    if (els.settingsNav) {
+      els.settingsNav.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-settings-tab]') : null;
+        if (!btn) return;
+        setSettingsTab(btn.getAttribute('data-settings-tab'));
+      });
+    }
 
     els.profileSelectBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -2256,6 +2919,10 @@
 
     els.dateFormatSelect.addEventListener('change', async () => {
       state.dateFormat = await Storage.saveDateFormat(els.dateFormatSelect.value);
+      if (els.set_dateFormat) {
+        els.set_dateFormat.value = state.dateFormat;
+        syncCustomSelect(els.set_dateFormat);
+      }
       updateContextIndicator();
       renderIndex();
       showToast(`Date format: ${state.dateFormat}`);
@@ -2345,6 +3012,9 @@
       if (!ev.target || !ev.target.closest || !ev.target.closest('.applied-status-wrap')) {
         closeAllAppliedStatusMenus();
       }
+      if (!ev.target || !ev.target.closest || !ev.target.closest('.custom-select-wrap')) {
+        closeAllCustomSelects();
+      }
       if (
         state.aiOpen &&
         els.aiPanel &&
@@ -2370,9 +3040,14 @@
           resolveActiveDialog(isInput ? null : false);
           return;
         }
+        if (state.activeMode === 'settings') {
+          closeSettingsView();
+          return;
+        }
         closeMoreMenu();
         closeProfileMenu();
         closeAllAppliedStatusMenus();
+        closeAllCustomSelects();
         setAiOpen(false);
         setContextOpen(false);
       }
@@ -2384,6 +3059,10 @@
       closeMoreMenu();
       copyRawWithToast(Storage.serializeExport(state.profile), 'Copied profile JSON');
     });
+    $('moreCopyEncryptedJsonBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      copyEncryptedProfileJson();
+    });
     $('moreCopyTemplateJsonBtn').addEventListener('click', () => {
       closeMoreMenu();
       copyRawWithToast(Storage.serializeTemplateJson(), 'Copied empty JSON template');
@@ -2393,10 +3072,173 @@
     window.addEventListener('scroll', updateScrollspy, { passive: true });
     window.addEventListener('resize', syncSearchPlacement, { passive: true });
 
+    els.privacyBlurBtn.addEventListener('click', async () => {
+      const nextBlur = !document.body.classList.contains('privacy-blur');
+      await togglePrivacyBlurWithKey(nextBlur);
+    });
+
+    els.profileForm.addEventListener('click', (ev) => {
+      if (!state.settings || !state.settings.privacyBlur) return;
+      const target = ev.target && ev.target.closest ? ev.target.closest('[data-sensitive-input="true"]') : null;
+      if (!target) return;
+      ev.preventDefault();
+      promptTurnOffPrivacyBlur('Turn off Privacy Blur to view and edit this field.', target);
+    });
+
+    els.profileForm.addEventListener('keydown', (ev) => {
+      if (!state.settings || !state.settings.privacyBlur) return;
+      const target = ev.target && ev.target.closest ? ev.target.closest('[data-sensitive-input="true"]') : null;
+      if (!target) return;
+      if (ev.key === 'Tab' || ev.key === 'Escape') return;
+      ev.preventDefault();
+      promptTurnOffPrivacyBlur('Turn off Privacy Blur to view and edit this field.', target);
+    });
+
+    els.lockAppBtn.addEventListener('click', async () => {
+      const status = await Storage.getAppLockStatus();
+      if (status.enabled) {
+        await lockVaultNow();
+      } else {
+        await handleEnableAppLock(false);
+      }
+    });
+
+    els.enableAppLockBtn.addEventListener('click', () => handleEnableAppLock(false));
+    els.changeAppLockBtn.addEventListener('click', () => handleEnableAppLock(true));
+    els.lockNowBtn.addEventListener('click', lockVaultNow);
+    els.disableAppLockBtn.addEventListener('click', handleDisableAppLock);
+
+    els.settingsEnableLockBtn.addEventListener('click', () => handleEnableAppLock(false));
+    els.settingsChangeLockBtn.addEventListener('click', () => handleEnableAppLock(true));
+    els.settingsLockNowBtn.addEventListener('click', async () => {
+      await lockVaultNow();
+    });
+    els.settingsDisableLockBtn.addEventListener('click', handleDisableAppLock);
+    els.settingsPrivacyKeyBtn.addEventListener('click', handleChangePrivacyKey);
+    if (els.blurSelectAllBtn) {
+      els.blurSelectAllBtn.addEventListener('click', () => {
+        setBlurFieldsSelection(Storage.PRIVACY_BLUR_OPTIONS.map((o) => o.id));
+      });
+    }
+    if (els.blurDefaultsBtn) {
+      els.blurDefaultsBtn.addEventListener('click', () => {
+        setBlurFieldsSelection(Storage.DEFAULT_SETTINGS.privacyBlurFields);
+      });
+    }
+    if (els.blurSelectNoneBtn) {
+      els.blurSelectNoneBtn.addEventListener('click', () => {
+        setBlurFieldsSelection([]);
+      });
+    }
+
+    els.set_privacyBlur.addEventListener('change', async () => {
+      const wantBlur = els.set_privacyBlur.checked;
+      await togglePrivacyBlurWithKey(wantBlur);
+    });
+    els.set_autoClearClipboardSec.addEventListener('change', () => {
+      updateSetting({ autoClearClipboardSec: Number(els.set_autoClearClipboardSec.value) });
+    });
+    els.set_skipSensitiveAutofill.addEventListener('change', () => {
+      updateSetting({ skipSensitiveAutofill: els.set_skipSensitiveAutofill.checked });
+    });
+    els.set_enableContextMenu.addEventListener('change', () => {
+      updateSetting({ enableContextMenu: els.set_enableContextMenu.checked });
+    });
+    els.set_theme.addEventListener('change', async () => {
+      const nextTheme = els.set_theme.value;
+      applyTheme(nextTheme);
+      await Storage.saveTheme(nextTheme).catch(() => {});
+    });
+    els.set_defaultView.addEventListener('change', () => {
+      updateSetting({ defaultView: els.set_defaultView.value });
+    });
+    els.set_dateFormat.addEventListener('change', async () => {
+      state.dateFormat = await Storage.saveDateFormat(els.set_dateFormat.value);
+      els.dateFormatSelect.value = state.dateFormat;
+      syncCustomSelect(els.dateFormatSelect);
+      updateContextIndicator();
+      renderIndex();
+      showToast(`Date format: ${state.dateFormat}`);
+    });
+    els.set_compactDensity.addEventListener('change', () => {
+      updateSetting({ compactDensity: els.set_compactDensity.checked });
+    });
+    els.set_showShortcutBadges.addEventListener('change', () => {
+      updateSetting({ showShortcutBadges: els.set_showShortcutBadges.checked });
+    });
+    els.set_wideView.addEventListener('change', () => {
+      updateSetting({ wideView: els.set_wideView.checked });
+    });
+    els.set_autofillPrompts.addEventListener('change', () => {
+      updateSetting({ autofillPrompts: els.set_autofillPrompts.checked });
+    });
+    els.set_autofillOverwrite.addEventListener('change', () => {
+      updateSetting({ autofillOverwrite: els.set_autofillOverwrite.checked });
+    });
+    els.resetSettingsBtn.addEventListener('click', async () => {
+      if (state.settings && state.settings.privacyBlur) {
+        const unlocked = await promptTurnOffPrivacyBlur('Enter your Privacy Key to disable Privacy Blur before resetting preferences.');
+        if (!unlocked) return;
+      }
+      const ok = await openAppDialog({
+        title: 'Reset Preferences',
+        message: 'Reset all display, privacy, and autofill preferences to defaults? Your saved profile data stays intact.',
+        confirmLabel: 'Reset',
+        danger: true
+      });
+      if (!ok) return;
+      if (state.settings && state.settings.privacyBlur) {
+        const verified = await verifyPrivacyKeyWithDialog(
+          'Verify Privacy Key',
+          'Privacy Blur is ON. Enter your Privacy Key / PIN before resetting preferences.',
+          'Verify & Reset'
+        );
+        if (!verified) return;
+      }
+      state.settings = await Storage.saveSettings(Storage.DEFAULT_SETTINGS);
+      state.dateFormat = await Storage.saveDateFormat('YYYY-MM-DD');
+      els.dateFormatSelect.value = state.dateFormat;
+      syncCustomSelect(els.dateFormatSelect);
+      applyTheme('system');
+      await Storage.saveTheme('system').catch(() => {});
+      applySettingsToUi();
+      renderIndex();
+      renderAppliedLog();
+      showToast('Preferences reset to defaults');
+    });
+
+    els.unlockPassInput.addEventListener('input', () => {
+      els.unlockError.textContent = '';
+      els.unlockError.classList.add('hidden');
+    });
+
+    els.unlockVaultForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const pass = els.unlockPassInput.value;
+      if (!pass) return;
+      try {
+        const vault = await Storage.unlockApp(pass);
+        const dateFormat = await Storage.loadDateFormat();
+        els.unlockPassInput.value = '';
+        els.unlockError.textContent = '';
+        els.unlockError.classList.add('hidden');
+        els.lockOverlay.classList.add('hidden');
+        hydrateUnlockedVault(vault.profilesStore, vault.context, dateFormat, vault.appliedLog);
+        renderAppLockStatus({ enabled: true, unlocked: true });
+        showToast('Vault unlocked');
+      } catch {
+        els.unlockError.textContent = 'Incorrect passphrase or PIN.';
+        els.unlockError.classList.remove('hidden');
+        els.unlockPassInput.select();
+        els.unlockPassInput.focus();
+      }
+    });
+
     els.themeToggleBtn.addEventListener('click', () => {
       const currentEffective = resolveEffectiveTheme(state.theme);
       const nextTheme = currentEffective === 'dark' ? 'light' : 'dark';
       applyTheme(nextTheme);
+      if (els.set_theme) els.set_theme.value = nextTheme;
       Storage.saveTheme(nextTheme).catch(() => {});
     });
 
@@ -2552,6 +3394,32 @@
       scheduleProfileSave();
     });
 
+    $('addCustomSectionBtn').addEventListener('click', async () => {
+      const name = await openAppDialog({
+        title: 'New Custom Section',
+        message: 'Name your custom section (e.g. Hackathons, Publications, Volunteering, References).',
+        showInput: true,
+        placeholder: 'Section title',
+        confirmLabel: 'Create Section'
+      });
+      if (!name || !name.trim()) return;
+      const cleanTitle = name.trim();
+      if (!Array.isArray(state.profile.extraSections)) {
+        state.profile.extraSections = [];
+      }
+      state.profile.extraSections.push({
+        id: uniqueId('sec'),
+        title: cleanTitle,
+        items: [{ id: uniqueId('ext-item'), label: '', value: '' }]
+      });
+      renderExtraSectionsEditor();
+      scheduleProfileSave();
+      if (els.extraSectionsList && els.extraSectionsList.lastElementChild) {
+        els.extraSectionsList.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      showToast(`Added section "${cleanTitle}"`);
+    });
+
     document.querySelectorAll('[data-section-custom]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-section-custom');
@@ -2594,19 +3462,7 @@
     });
 
     $('exportEncryptedBtn').addEventListener('click', async () => {
-      const passInput = $('backupPassphrase');
-      let passphrase = passInput ? passInput.value : '';
-      if (!passphrase) {
-        passphrase =
-          (await openAppDialog({
-            title: 'Encrypt Backup',
-            message: 'Enter an encryption passphrase (minimum 4 characters).',
-            showInput: true,
-            inputType: 'password',
-            placeholder: 'Passphrase',
-            confirmLabel: 'Encrypt'
-          })) || '';
-      }
+      const passphrase = await getBackupPassphraseOrPrompt('Encrypt Backup', 'Encrypt');
       if (!passphrase) return;
       try {
         const encrypted = await Storage.serializeEncryptedExport(state.profile, passphrase);
@@ -2620,6 +3476,8 @@
         showToast(err && err.message ? err.message : 'Encryption failed', true);
       }
     });
+
+    $('copyEncryptedJsonBtn').addEventListener('click', copyEncryptedProfileJson);
 
     $('exportCsvBtn').addEventListener('click', () => {
       downloadTextFile(
@@ -2845,27 +3703,498 @@
     syncSearchPlacement();
   }
 
-  async function init() {
-    cacheElements();
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('full') === '1') {
-      document.body.classList.add('full-mode');
-      els.openFullBtn.classList.add('hidden');
-      els.expandLayoutBtn.classList.remove('hidden');
-      try {
-        applyWideView(window.localStorage.getItem('copydeck_wide_view') === '1');
-      } catch {
-        // ignore storage errors
+  function applySensitiveEditLocks(isBlurred) {
+    const active = Boolean(isBlurred);
+    const blurSet = getBlurFieldsSet();
+    document.querySelectorAll('[data-blur-cat]').forEach((el) => {
+      const cat = el.getAttribute('data-blur-cat');
+      const locked = active && Boolean(cat && blurSet.has(cat));
+      el.readOnly = locked || el.id === 'personal_fullName';
+      el.setAttribute('aria-readonly', String(el.readOnly));
+      if (locked) {
+        el.setAttribute('data-sensitive-input', 'true');
+        el.title = 'Privacy Blur is ON — click and enter your key to edit';
+      } else {
+        el.removeAttribute('data-sensitive-input');
+        el.removeAttribute('title');
+      }
+    });
+  }
+
+  function applyPrivacyBlur(enabled) {
+    const active = Boolean(enabled);
+    document.body.classList.toggle('privacy-blur', active);
+    applySensitiveEditLocks(active);
+    if (els.privacyBlurBtn) {
+      els.privacyBlurBtn.classList.toggle('active', active);
+      els.privacyBlurBtn.setAttribute('aria-pressed', String(active));
+      els.privacyBlurBtn.title = active
+        ? 'Privacy Blur ON (key required to turn off)'
+        : 'Privacy Blur (hide & lock sensitive fields)';
+    }
+  }
+
+  async function ensurePrivacyKeySet() {
+    if (await Storage.hasPrivacyKey()) return true;
+    const k1 = await openAppDialog({
+      title: 'Set Privacy Key',
+      message: 'Create a key/PIN (min 4 characters) required to turn off Privacy Blur or edit hidden fields.',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'Privacy key / PIN',
+      confirmLabel: 'Next'
+    });
+    if (!k1) return false;
+    if (k1.length < 4) {
+      showToast('Privacy key must be at least 4 characters', true);
+      return false;
+    }
+    const k2 = await openAppDialog({
+      title: 'Confirm Privacy Key',
+      message: 'Re-enter your Privacy Key to confirm.',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'Confirm key / PIN',
+      confirmLabel: 'Save Key'
+    });
+    if (!k2) return false;
+    if (k1 !== k2) {
+      showToast('Keys did not match', true);
+      return false;
+    }
+    await Storage.setPrivacyKey(k1);
+    showToast('Privacy Key saved');
+    return true;
+  }
+
+  async function handleChangePrivacyKey() {
+    const hasExisting = await Storage.hasPrivacyKey();
+    const lockEnabled = await Storage.isAppLockEnabled();
+    if (lockEnabled) {
+      showToast('App Lock PIN is used as your Privacy Key while App Lock is enabled');
+      return;
+    }
+    if (hasExisting) {
+      const current = await openAppDialog({
+        title: 'Verify Current Privacy Key',
+        message: 'Enter your current Privacy Key to change it.',
+        showInput: true,
+        inputType: 'password',
+        placeholder: 'Current Privacy Key',
+        confirmLabel: 'Verify'
+      });
+      if (!current) return;
+      const valid = await Storage.verifyPrivacyKey(current);
+      if (!valid) {
+        showToast('Incorrect Privacy Key', true);
+        return;
       }
     }
+    const k1 = await openAppDialog({
+      title: hasExisting ? 'New Privacy Key' : 'Set Privacy Key',
+      message: 'Enter a Privacy Key / PIN (min 4 characters) for Privacy Blur.',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'New Privacy Key',
+      confirmLabel: 'Next'
+    });
+    if (!k1) return;
+    if (k1.length < 4) {
+      showToast('Privacy key must be at least 4 characters', true);
+      return;
+    }
+    const k2 = await openAppDialog({
+      title: 'Confirm Privacy Key',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'Confirm Privacy Key',
+      confirmLabel: 'Save Key'
+    });
+    if (!k2 || k1 !== k2) {
+      if (k2) showToast('Keys did not match', true);
+      return;
+    }
+    await Storage.setPrivacyKey(k1);
+    showToast('Privacy Key updated');
+  }
 
-    const [profilesStore, context, theme, dateFormat, appliedLog] = await Promise.all([
-      Storage.loadProfilesStore(),
-      Storage.loadContext(),
-      Storage.loadTheme(),
-      Storage.loadDateFormat(),
-      Storage.loadAppliedLog()
-    ]);
+  async function verifyPrivacyKeyWithDialog(title, message, confirmLabel) {
+    if (!(await Storage.hasPrivacyKey())) return true;
+    const lockEnabled = await Storage.isAppLockEnabled();
+    const entered = await openAppDialog({
+      title,
+      message:
+        message ||
+        (lockEnabled
+          ? 'Enter your App Lock PIN/passphrase to continue.'
+          : 'Enter your Privacy Key to continue.'),
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'Enter key / PIN',
+      confirmLabel: confirmLabel || 'Verify'
+    });
+    if (!entered) return false;
+    const valid = await Storage.verifyPrivacyKey(entered);
+    if (!valid) {
+      showToast('Incorrect key — changes were not applied', true);
+      return false;
+    }
+    return true;
+  }
+
+  async function togglePrivacyBlurWithKey(nextBlur) {
+    if (nextBlur) {
+      const keyReady = await ensurePrivacyKeySet();
+      if (!keyReady) {
+        if (els.set_privacyBlur) els.set_privacyBlur.checked = false;
+        return false;
+      }
+      await updateSetting({ privacyBlur: true });
+      showToast('Privacy Blur enabled');
+      return true;
+    }
+
+    const lockEnabled = await Storage.isAppLockEnabled();
+    const verified = await verifyPrivacyKeyWithDialog(
+      'Turn Off Privacy Blur',
+      lockEnabled
+        ? 'Enter your App Lock PIN/passphrase to reveal and unlock sensitive fields.'
+        : 'Enter your Privacy Key to reveal and unlock sensitive fields.',
+      'Turn Off Blur'
+    );
+    if (!verified) {
+      if (els.set_privacyBlur) els.set_privacyBlur.checked = true;
+      return false;
+    }
+
+    await updateSetting({ privacyBlur: false });
+    showToast('Privacy Blur turned off');
+    return true;
+  }
+
+  async function setBlurFieldsSelection(nextFields) {
+    const currentSet = getBlurFieldsSet();
+    const nextList = Array.isArray(nextFields) ? nextFields : [];
+    const nextSet = new Set(nextList);
+    const removesActive = Array.from(currentSet).some((id) => !nextSet.has(id));
+    if (removesActive && state.settings && state.settings.privacyBlur) {
+      const ok = await verifyPrivacyKeyWithDialog(
+        'Unblur Categories',
+        'Privacy Blur is ON. Enter your Privacy Key / PIN to reveal and unlock categories.',
+        'Apply'
+      );
+      if (!ok) return;
+    }
+    await updateSetting({ privacyBlurFields: nextList });
+  }
+
+  async function handleToggleBlurField(fieldId) {
+    const current = Array.from(getBlurFieldsSet());
+    const isRemoving = current.includes(fieldId);
+    const next = isRemoving ? current.filter((id) => id !== fieldId) : [...current, fieldId];
+    await setBlurFieldsSelection(next);
+  }
+
+  async function handleToggleBlurGroup(group) {
+    const currentSet = getBlurFieldsSet();
+    const groupIds = group.fields.map((f) => f.id);
+    const allSelected = groupIds.every((id) => currentSet.has(id));
+    const groupIdSet = new Set(groupIds);
+    const next = allSelected
+      ? Array.from(currentSet).filter((id) => !groupIdSet.has(id))
+      : Array.from(new Set([...currentSet, ...groupIds]));
+    await setBlurFieldsSelection(next);
+  }
+
+  function renderPrivacyBlurChips() {
+    if (!els.privacyBlurChips || !Array.isArray(Storage.PRIVACY_BLUR_GROUPS)) return;
+    const activeSet = getBlurFieldsSet();
+    els.privacyBlurChips.replaceChildren();
+    Storage.PRIVACY_BLUR_GROUPS.forEach((group) => {
+      const groupWrap = document.createElement('div');
+      groupWrap.className = 'blur-group';
+
+      const selectedCount = group.fields.filter((f) => activeSet.has(f.id)).length;
+      const allSelected = selectedCount === group.fields.length;
+
+      const header = document.createElement('div');
+      header.className = 'blur-group-header';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'blur-group-title-wrap';
+
+      const title = document.createElement('span');
+      title.className = 'blur-group-title';
+      title.textContent = group.label;
+
+      const count = document.createElement('span');
+      count.className = 'blur-group-count';
+      count.textContent = `${selectedCount}/${group.fields.length}`;
+
+      titleWrap.append(title, count);
+
+      const groupToggleBtn = document.createElement('button');
+      groupToggleBtn.type = 'button';
+      groupToggleBtn.className = `blur-group-toggle${allSelected ? ' active' : ''}`;
+      groupToggleBtn.textContent = allSelected ? 'Section ✓' : 'Blur section';
+      groupToggleBtn.addEventListener('click', () => handleToggleBlurGroup(group));
+
+      header.append(titleWrap, groupToggleBtn);
+
+      const chipsGrid = document.createElement('div');
+      chipsGrid.className = 'blur-group-chips';
+
+      group.fields.forEach((opt) => {
+        const active = activeSet.has(opt.id);
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `blur-chip${active ? ' active' : ''}`;
+        chip.setAttribute('aria-pressed', String(active));
+
+        const check = document.createElement('span');
+        check.className = 'blur-chip-check';
+        check.textContent = active ? '✓' : '+';
+
+        const label = document.createElement('span');
+        label.textContent = opt.label;
+
+        chip.append(check, label);
+        chip.addEventListener('click', () => handleToggleBlurField(opt.id));
+        chipsGrid.appendChild(chip);
+      });
+
+      groupWrap.append(header, chipsGrid);
+      els.privacyBlurChips.appendChild(groupWrap);
+    });
+  }
+
+  async function promptTurnOffPrivacyBlur(reasonMessage, focusElAfterUnlock) {
+    const confirmOff = await openAppDialog({
+      title: 'Privacy Blur is ON',
+      message: reasonMessage || 'Turn off Privacy Blur to view and edit this content.',
+      confirmLabel: 'Turn Off Privacy Blur'
+    });
+    if (!confirmOff) return false;
+    const turnedOff = await togglePrivacyBlurWithKey(false);
+    if (turnedOff && focusElAfterUnlock && typeof focusElAfterUnlock.focus === 'function') {
+      focusElAfterUnlock.focus();
+    }
+    return turnedOff;
+  }
+
+  async function getBackupPassphraseOrPrompt(title, confirmLabel) {
+    const passInput = $('backupPassphrase');
+    const existing = passInput ? passInput.value : '';
+    if (existing) return existing;
+    return (
+      (await openAppDialog({
+        title,
+        message: 'Enter an encryption passphrase (minimum 4 characters).',
+        showInput: true,
+        inputType: 'password',
+        placeholder: 'Passphrase',
+        confirmLabel
+      })) || ''
+    );
+  }
+
+  async function copyEncryptedProfileJson() {
+    const passphrase = await getBackupPassphraseOrPrompt('Copy Encrypted JSON', 'Copy Encrypted');
+    if (!passphrase) return;
+    try {
+      const encrypted = await Storage.serializeEncryptedExport(state.profile, passphrase);
+      await copyRawWithToast(encrypted, 'Copied encrypted JSON');
+    } catch (err) {
+      showToast(err && err.message ? err.message : 'Encryption failed', true);
+    }
+  }
+
+  function applySettingsToUi() {
+    const s = state.settings || Storage.DEFAULT_SETTINGS;
+    applyPrivacyBlur(s.privacyBlur);
+    applyWideView(s.wideView);
+    document.body.classList.toggle('compact-density', Boolean(s.compactDensity));
+    document.body.classList.toggle('hide-shortcuts', s.showShortcutBadges === false);
+
+    if (els.set_privacyBlur) els.set_privacyBlur.checked = Boolean(s.privacyBlur);
+    if (els.set_autoClearClipboardSec) {
+      els.set_autoClearClipboardSec.value = String(s.autoClearClipboardSec || 0);
+      syncCustomSelect(els.set_autoClearClipboardSec);
+    }
+    if (els.set_skipSensitiveAutofill) {
+      els.set_skipSensitiveAutofill.checked = Boolean(s.skipSensitiveAutofill);
+    }
+    if (els.set_enableContextMenu) {
+      els.set_enableContextMenu.checked = s.enableContextMenu !== false;
+    }
+    if (els.set_theme) {
+      els.set_theme.value = state.theme || 'system';
+      syncCustomSelect(els.set_theme);
+    }
+    if (els.set_defaultView) {
+      els.set_defaultView.value = s.defaultView || 'index';
+      syncCustomSelect(els.set_defaultView);
+    }
+    if (els.set_dateFormat) {
+      els.set_dateFormat.value = state.dateFormat || 'YYYY-MM-DD';
+      syncCustomSelect(els.set_dateFormat);
+    }
+    if (els.set_compactDensity) els.set_compactDensity.checked = Boolean(s.compactDensity);
+    if (els.set_showShortcutBadges) {
+      els.set_showShortcutBadges.checked = s.showShortcutBadges !== false;
+    }
+    if (els.set_wideView) els.set_wideView.checked = Boolean(s.wideView);
+    if (els.set_autofillPrompts) els.set_autofillPrompts.checked = s.autofillPrompts !== false;
+    if (els.set_autofillOverwrite) els.set_autofillOverwrite.checked = Boolean(s.autofillOverwrite);
+    renderPrivacyBlurChips();
+  }
+
+  async function updateSetting(patch) {
+    state.settings = await Storage.saveSettings({
+      ...state.settings,
+      ...patch
+    });
+    applySettingsToUi();
+    if (
+      patch &&
+      (Object.prototype.hasOwnProperty.call(patch, 'privacyBlur') ||
+        Object.prototype.hasOwnProperty.call(patch, 'privacyBlurFields'))
+    ) {
+      renderIndexList();
+      renderAppliedLog();
+    }
+  }
+
+  function setSettingsTab(tab) {
+    const validTabs = new Set(['privacy', 'appearance', 'autofill']);
+    const next = validTabs.has(tab) ? tab : 'privacy';
+    state.activeSettingsTab = next;
+    document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+      const isMatch = btn.getAttribute('data-settings-tab') === next;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-selected', String(isMatch));
+    });
+    document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+      const isMatch = panel.getAttribute('data-settings-panel') === next;
+      panel.classList.toggle('active', isMatch);
+      panel.classList.toggle('hidden', !isMatch);
+    });
+  }
+
+  function openSettingsView() {
+    setSettingsTab(state.activeSettingsTab);
+    setMode('settings');
+  }
+
+  function closeSettingsView() {
+    if (state.activeMode !== 'settings') return;
+    setMode(state.lastNonSettingsMode || 'index');
+  }
+
+  function renderAppLockStatus(status) {
+    const enabled = Boolean(status && status.enabled);
+    const badgePairs = [
+      [els.appLockStatusBadge, els.enableAppLockBtn, els.changeAppLockBtn, els.lockNowBtn, els.disableAppLockBtn],
+      [els.settingsLockBadge, els.settingsEnableLockBtn, els.settingsChangeLockBtn, els.settingsLockNowBtn, els.settingsDisableLockBtn]
+    ];
+    badgePairs.forEach(([badge, enableBtn, changeBtn, lockBtn, disableBtn]) => {
+      if (badge) {
+        badge.textContent = enabled ? 'Enabled (Encrypted at Rest)' : 'Disabled';
+        badge.classList.toggle('enabled', enabled);
+      }
+      if (enableBtn) enableBtn.classList.toggle('hidden', enabled);
+      if (changeBtn) changeBtn.classList.toggle('hidden', !enabled);
+      if (lockBtn) lockBtn.classList.toggle('hidden', !enabled);
+      if (disableBtn) disableBtn.classList.toggle('hidden', !enabled);
+    });
+    if (els.lockAppBtn) {
+      els.lockAppBtn.classList.toggle('active', enabled);
+      els.lockAppBtn.title = enabled ? 'Lock CopyDeck Vault Now' : 'Enable App Lock (At-Rest Encryption)';
+    }
+  }
+
+  async function handleEnableAppLock(isChange) {
+    const pass1 = await openAppDialog({
+      title: isChange ? 'Change App Lock PIN' : 'Enable App Lock',
+      message: 'Encrypt local storage at rest with a passphrase or PIN (min 4 characters).',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'New passphrase / PIN',
+      confirmLabel: 'Next'
+    });
+    if (!pass1) return;
+    if (pass1.length < 4) {
+      showToast('Passphrase or PIN must be at least 4 characters', true);
+      return;
+    }
+    const pass2 = await openAppDialog({
+      title: 'Confirm Passphrase / PIN',
+      message: 'Re-enter your passphrase/PIN. If forgotten, encrypted local data cannot be recovered.',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'Confirm passphrase / PIN',
+      confirmLabel: isChange ? 'Update PIN' : 'Enable Lock'
+    });
+    if (!pass2) return;
+    if (pass1 !== pass2) {
+      showToast('Passphrases did not match', true);
+      return;
+    }
+    try {
+      await Storage.enableAppLock(pass1);
+      renderAppLockStatus({ enabled: true, unlocked: true });
+      showToast(isChange ? 'Updated App Lock PIN' : 'App Lock enabled (encrypted at rest)');
+    } catch (err) {
+      showToast(err && err.message ? err.message : 'Could not enable App Lock', true);
+    }
+  }
+
+  async function handleDisableAppLock() {
+    const pass = await openAppDialog({
+      title: 'Disable App Lock',
+      message: 'Enter your current passphrase/PIN to decrypt and store your vault normally.',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'Current passphrase / PIN',
+      confirmLabel: 'Disable Lock',
+      danger: true
+    });
+    if (!pass) return;
+    try {
+      await Storage.disableAppLock(pass);
+      renderAppLockStatus({ enabled: false, unlocked: true });
+      showToast('App Lock disabled');
+    } catch {
+      showToast('Incorrect passphrase or PIN', true);
+    }
+  }
+
+  async function lockVaultNow() {
+    await Storage.lockAppNow();
+    const empty = Core.createEmptyProfile();
+    state.profilesStore = {
+      activeProfileId: 'default',
+      profiles: [{ id: 'default', name: 'Default', data: empty }]
+    };
+    state.profile = empty;
+    state.context = { company: '', role: '' };
+    state.appliedLog = [];
+    els.ctxCompany.value = '';
+    els.ctxRole.value = '';
+    renderProfileSelect();
+    renderAllEditors();
+    renderAppliedLog();
+    renderIndex();
+    if (els.unlockPassInput) els.unlockPassInput.value = '';
+    if (els.unlockError) {
+      els.unlockError.textContent = '';
+      els.unlockError.classList.add('hidden');
+    }
+    if (els.lockOverlay) els.lockOverlay.classList.remove('hidden');
+    if (els.unlockPassInput) els.unlockPassInput.focus();
+  }
+
+  function hydrateUnlockedVault(profilesStore, context, dateFormat, appliedLog) {
     state.profilesStore = profilesStore;
     state.profile = getActiveProfileEntry().data;
     state.context = context;
@@ -2874,19 +4203,58 @@
     els.ctxCompany.value = context.company || '';
     els.ctxRole.value = context.role || '';
     els.dateFormatSelect.value = dateFormat;
-    applyTheme(theme);
+    syncCustomSelect(els.dateFormatSelect);
     setContextOpen(false);
     renderProfileSelect();
-
     renderAllEditors();
     renderAppliedLog();
+    renderIndex();
     updateIndexCount();
+  }
+
+  async function init() {
+    cacheElements();
+    initCustomSelects();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('full') === '1') {
+      document.body.classList.add('full-mode');
+      els.openFullBtn.classList.add('hidden');
+      els.expandLayoutBtn.classList.remove('hidden');
+    }
+
+    const [theme, dateFormat, lockStatus, loadedSettings] = await Promise.all([
+      Storage.loadTheme(),
+      Storage.loadDateFormat(),
+      Storage.getAppLockStatus(),
+      Storage.loadSettings()
+    ]);
+    state.settings = loadedSettings;
+    state.dateFormat = dateFormat;
+    applyTheme(theme);
+    applySettingsToUi();
+    renderAppLockStatus(lockStatus);
     bindGlobalListeners();
 
+    const modeParam = params.get('mode');
     const requestedMode =
-      params.get('mode') === 'edit' || params.get('mode') === 'applied'
-        ? params.get('mode')
-        : 'index';
+      modeParam === 'edit' || modeParam === 'applied' || modeParam === 'index' || modeParam === 'settings'
+        ? modeParam
+        : state.settings.defaultView || 'index';
+
+    if (lockStatus.enabled && !lockStatus.unlocked) {
+      els.lockOverlay.classList.remove('hidden');
+      setMode(requestedMode);
+      els.unlockPassInput.focus();
+      return;
+    }
+
+    const [profilesStore, context, appliedLog] = await Promise.all([
+      Storage.loadProfilesStore(),
+      Storage.loadContext(),
+      Storage.loadAppliedLog()
+    ]);
+    hydrateUnlockedVault(profilesStore, context, dateFormat, appliedLog);
+    applySettingsToUi();
     setMode(requestedMode);
     if (requestedMode === 'index') {
       els.searchInput.focus();
