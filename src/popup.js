@@ -215,6 +215,18 @@
     els.set_autoLogOnFill = $('set_autoLogOnFill');
     els.set_respectBlurOnAutofill = $('set_respectBlurOnAutofill');
     els.set_skipExperienceAutofill = $('set_skipExperienceAutofill');
+    els.set_autoSwitchProfileByDomain = $('set_autoSwitchProfileByDomain');
+    els.set_formSuggestMode = $('set_formSuggestMode');
+    els.set_suggestBanner = $('set_suggestBanner');
+    els.set_suggestInlineChip = $('set_suggestInlineChip');
+    els.allowedSuggestRow = $('allowedSuggestRow');
+    els.grantCurrentSiteBtn = $('grantCurrentSiteBtn');
+    els.addSuggestDomainInput = $('addSuggestDomainInput');
+    els.addSuggestDomainBtn = $('addSuggestDomainBtn');
+    els.atsPresetChips = $('atsPresetChips');
+    els.allowedSuggestList = $('allowedSuggestList');
+    els.ignoredSuggestRow = $('ignoredSuggestRow');
+    els.ignoredSuggestList = $('ignoredSuggestList');
     els.resetSettingsBtn = $('resetSettingsBtn');
   }
 
@@ -3064,30 +3076,116 @@
     }
   }
 
-  const BLUR_FIELD_TO_AUTOFILL_KEYS = {
-    'personal.title': ['title'],
-    'personal.name': ['firstName', 'middleName', 'lastName', 'suffix', 'fullName'],
-    'personal.email': ['email'],
-    'personal.mobile': ['mobile'],
-    'personal.dob': ['dob'],
-    'personal.address': ['address'],
-    'personal.city': ['city'],
-    'personal.state': ['state'],
-    'personal.postalCode': ['postalCode'],
-    'personal.country': ['country'],
-    'links.linkedin': ['linkedin'],
-    'links.github': ['github'],
-    'links.portfolio': ['portfolio'],
-    'links.twitter': ['twitter'],
-    'edu.institution': ['university'],
-    'edu.degree': ['degree', 'branch'],
-    'edu.score': ['collegeCgpa', 'tenthScore', 'twelfthScore'],
-    'exp.company': ['currentCompany'],
-    'exp.role': ['currentRole'],
-    'skills.all': ['skills'],
-    'prompts.whyJoin': ['whyJoin'],
-    'prompts.strengths': ['strengths']
-  };
+  async function requestOriginsPermission(origins) {
+    if (typeof chrome === 'undefined' || !chrome.permissions || !chrome.permissions.request) {
+      return true;
+    }
+    return new Promise((resolve) => {
+      try {
+        chrome.permissions.request({ origins }, (granted) => {
+          if (chrome.runtime && chrome.runtime.lastError) {
+            resolve(false);
+            return;
+          }
+          resolve(Boolean(granted));
+        });
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function addAllowedSuggestDomain(rawHost) {
+    const host = Storage.normalizeDomainHost(rawHost);
+    if (!host) {
+      showToast('Enter a valid domain (e.g. greenhouse.io)', true);
+      return;
+    }
+    const granted = await requestOriginsPermission([`https://${host}/*`, `https://*.${host}/*`]);
+    if (!granted) {
+      showToast('Site permission not granted', true);
+      return;
+    }
+    const current = Array.isArray(state.settings.allowedSuggestDomains)
+      ? state.settings.allowedSuggestDomains
+      : [];
+    const next = Array.from(new Set([...current, host]));
+    await updateSetting({
+      formSuggestMode: state.settings.formSuggestMode === 'off' ? 'selected_sites' : state.settings.formSuggestMode,
+      allowedSuggestDomains: next
+    });
+    showToast(`Enabled form suggestions on ${host}`);
+  }
+
+  async function removeAllowedSuggestDomain(host) {
+    const current = Array.isArray(state.settings.allowedSuggestDomains)
+      ? state.settings.allowedSuggestDomains
+      : [];
+    await updateSetting({
+      allowedSuggestDomains: current.filter((d) => d !== host)
+    });
+  }
+
+  function renderSuggestSiteLists() {
+    const s = state.settings || Storage.DEFAULT_SETTINGS;
+    const mode = s.formSuggestMode || 'off';
+    const allowed = Array.isArray(s.allowedSuggestDomains) ? s.allowedSuggestDomains : [];
+    const ignored = Array.isArray(s.ignoredSuggestDomains) ? s.ignoredSuggestDomains : [];
+
+    if (els.allowedSuggestRow) {
+      els.allowedSuggestRow.classList.toggle('hidden', mode !== 'selected_sites');
+    }
+    if (els.atsPresetChips && Array.isArray(Storage.SUGGEST_ATS_PRESETS)) {
+      const allowedSet = new Set(allowed);
+      els.atsPresetChips.replaceChildren();
+      Storage.SUGGEST_ATS_PRESETS.forEach((host) => {
+        const active = allowedSet.has(host);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `blur-chip${active ? ' active' : ''}`;
+        btn.textContent = active ? `✓ ${host}` : `+ ${host}`;
+        btn.addEventListener('click', () => {
+          if (active) {
+            removeAllowedSuggestDomain(host);
+          } else {
+            addAllowedSuggestDomain(host);
+          }
+        });
+        els.atsPresetChips.appendChild(btn);
+      });
+    }
+    if (els.allowedSuggestList) {
+      const presetSet = new Set(Storage.SUGGEST_ATS_PRESETS || []);
+      const customAllowed = allowed.filter((d) => !presetSet.has(d));
+      els.allowedSuggestList.replaceChildren();
+      customAllowed.forEach((host) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'blur-chip active';
+        chip.title = `Remove ${host}`;
+        chip.textContent = `✓ ${host} ×`;
+        chip.addEventListener('click', () => removeAllowedSuggestDomain(host));
+        els.allowedSuggestList.appendChild(chip);
+      });
+    }
+    if (els.ignoredSuggestRow && els.ignoredSuggestList) {
+      els.ignoredSuggestRow.classList.toggle('hidden', ignored.length === 0);
+      els.ignoredSuggestList.replaceChildren();
+      ignored.forEach((host) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'blur-chip';
+        chip.title = `Allow form suggestions on ${host} again`;
+        chip.textContent = `${host} ×`;
+        chip.addEventListener('click', () => {
+          updateSetting({
+            ignoredSuggestDomains: ignored.filter((d) => d !== host)
+          });
+        });
+        els.ignoredSuggestList.appendChild(chip);
+      });
+    }
+  }
 
   async function handleFillCurrentPage() {
     if (!Autofill) return;
@@ -3104,7 +3202,7 @@
         if (!proceed) return;
       }
       const renderCtx = getRenderContext();
-      const values = Autofill.buildAutofillValues(state.profile, renderCtx);
+      const rawValues = Autofill.buildAutofillValues(state.profile, renderCtx);
       // Apply active prompt tone variant if selected on Index card
       if (Array.isArray(state.profile.prompts.variants)) {
         ['whyJoin', 'strengths'].forEach((k) => {
@@ -3112,41 +3210,16 @@
           if (vid && vid !== 'default') {
             const matchedVar = state.profile.prompts.variants.find((v) => v.id === vid && v.target === k);
             if (matchedVar && matchedVar.answer) {
-              values[k] = Core.applyTemplate(matchedVar.answer, renderCtx, state.profile).trim();
+              rawValues[k] = Core.applyTemplate(matchedVar.answer, renderCtx, state.profile).trim();
             }
           }
         });
       }
-      if (s.skipSensitiveAutofill) {
-        delete values.mobile;
-        delete values.dob;
-        delete values.address;
-        delete values.postalCode;
-      }
-      if (s.skipExperienceAutofill) {
-        [
-          'university',
-          'degree',
-          'branch',
-          'collegeCgpa',
-          'tenthScore',
-          'twelfthScore',
-          'currentCompany',
-          'currentRole',
-          'skills'
-        ].forEach((k) => delete values[k]);
-      }
-      if (s.privacyBlur && s.respectBlurOnAutofill) {
-        const blurredSet = getBlurFieldsSet();
-        blurredSet.forEach((blurId) => {
-          const keys = BLUR_FIELD_TO_AUTOFILL_KEYS[blurId] || [];
-          keys.forEach((k) => delete values[k]);
-        });
-      }
-      if (s.autofillPrompts === false) {
-        delete values.whyJoin;
-        delete values.strengths;
-      }
+      const values = Autofill.filterAutofillValues(
+        rawValues,
+        s,
+        Array.from(getBlurFieldsSet())
+      );
       const rules = Autofill.getSerializableRules();
       const customRules = (s.autofillMappings || []).map((m) => ({
         pattern: m.pattern,
@@ -3874,6 +3947,58 @@
     if (els.set_autoSwitchProfileByDomain) {
       els.set_autoSwitchProfileByDomain.addEventListener('change', () => {
         updateSetting({ autoSwitchProfileByDomain: els.set_autoSwitchProfileByDomain.checked });
+      });
+    }
+    if (els.set_formSuggestMode) {
+      els.set_formSuggestMode.addEventListener('change', async () => {
+        const nextMode = els.set_formSuggestMode.value;
+        if (nextMode === 'all_sites') {
+          const granted = await requestOriginsPermission(['https://*/*', 'http://*/*']);
+          if (!granted) {
+            els.set_formSuggestMode.value = state.settings.formSuggestMode || 'off';
+            syncCustomSelect(els.set_formSuggestMode);
+            showToast('Website permission is required for All Websites mode', true);
+            return;
+          }
+        }
+        await updateSetting({ formSuggestMode: nextMode });
+        showToast(
+          nextMode === 'off'
+            ? 'Form suggestions turned off'
+            : nextMode === 'all_sites'
+              ? 'Form suggestions enabled on all sites'
+              : 'Form suggestions set to selected sites'
+        );
+      });
+    }
+    if (els.set_suggestBanner) {
+      els.set_suggestBanner.addEventListener('change', () => {
+        updateSetting({ suggestBanner: els.set_suggestBanner.checked });
+      });
+    }
+    if (els.set_suggestInlineChip) {
+      els.set_suggestInlineChip.addEventListener('change', () => {
+        updateSetting({ suggestInlineChip: els.set_suggestInlineChip.checked });
+      });
+    }
+    if (els.grantCurrentSiteBtn) {
+      els.grantCurrentSiteBtn.addEventListener('click', async () => {
+        const tab = await getScriptableActiveTab('Grant Site');
+        if (!tab || !tab.url) return;
+        await addAllowedSuggestDomain(tab.url);
+      });
+    }
+    if (els.addSuggestDomainBtn && els.addSuggestDomainInput) {
+      els.addSuggestDomainBtn.addEventListener('click', async () => {
+        await addAllowedSuggestDomain(els.addSuggestDomainInput.value);
+        els.addSuggestDomainInput.value = '';
+      });
+      els.addSuggestDomainInput.addEventListener('keydown', async (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          await addAllowedSuggestDomain(els.addSuggestDomainInput.value);
+          els.addSuggestDomainInput.value = '';
+        }
       });
     }
     if (els.clearClipboardNowBtn) {
@@ -4994,10 +5119,21 @@
     if (els.set_autoSwitchProfileByDomain) {
       els.set_autoSwitchProfileByDomain.checked = s.autoSwitchProfileByDomain !== false;
     }
+    if (els.set_formSuggestMode) {
+      els.set_formSuggestMode.value = s.formSuggestMode || 'off';
+      syncCustomSelect(els.set_formSuggestMode);
+    }
+    if (els.set_suggestBanner) {
+      els.set_suggestBanner.checked = s.suggestBanner !== false;
+    }
+    if (els.set_suggestInlineChip) {
+      els.set_suggestInlineChip.checked = s.suggestInlineChip !== false;
+    }
     setBlurPickerOpen(state.blurPickerOpen);
     setContextMenuPickerOpen(state.contextMenuPickerOpen);
     renderPrivacyBlurChips();
     renderContextMenuChips();
+    renderSuggestSiteLists();
     renderAutofillMappingsEditor();
     renderDomainRulesEditor();
     resetAutoLockTimer();

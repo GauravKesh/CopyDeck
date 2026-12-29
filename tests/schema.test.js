@@ -1204,3 +1204,84 @@ test('Offline workflow features: variants, counters, custom autofill mappings, j
   assert.equal(extracted.role, 'Staff Engineer');
   assert.equal(extracted.company, 'Acme Corp');
 });
+
+test('On-page form detection & site permission settings normalize and filter accurately', async () => {
+  // 1. Domain host normalization & ATS preset availability
+  assert.equal(Storage.normalizeDomainHost('https://www.Boards.Greenhouse.io/company/jobs/1'), 'boards.greenhouse.io');
+  assert.equal(Storage.normalizeDomainHost('jobs.lever.co/acme:443'), 'jobs.lever.co');
+  assert.equal(Storage.normalizeDomainHost('invalid host!!'), '');
+  assert.ok(Array.isArray(Storage.SUGGEST_ATS_PRESETS));
+  assert.ok(Storage.SUGGEST_ATS_PRESETS.includes('docs.google.com'));
+  assert.ok(Storage.SUGGEST_ATS_PRESETS.includes('boards.greenhouse.io'));
+
+  // 2. Settings persistence & sanitization for formSuggestMode & site lists
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+  try {
+    const selectedCfg = await Storage.saveSettings({
+      formSuggestMode: 'selected_sites',
+      suggestBanner: true,
+      suggestInlineChip: false,
+      allowedSuggestDomains: ['https://boards.greenhouse.io/jobs', 'www.docs.google.com', 'boards.greenhouse.io'],
+      ignoredSuggestDomains: ['https://mail.google.com/mail/u/0/#inbox']
+    });
+    assert.equal(selectedCfg.formSuggestMode, 'selected_sites');
+    assert.equal(selectedCfg.suggestBanner, true);
+    assert.equal(selectedCfg.suggestInlineChip, false);
+    assert.deepEqual(selectedCfg.allowedSuggestDomains, ['boards.greenhouse.io', 'docs.google.com']);
+    assert.deepEqual(selectedCfg.ignoredSuggestDomains, ['mail.google.com']);
+
+    const invalidCfg = await Storage.saveSettings({ formSuggestMode: 'bogus_mode' });
+    assert.equal(invalidCfg.formSuggestMode, 'off');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 3. Search & login false-positive suppression vs. multi-field form detection
+  const searchResult = Autofill.analyzePageFormSignals([{ type: 'search', name: 'q', id: 'search' }]);
+  assert.equal(searchResult.shouldSuggest, false);
+
+  const loginResult = Autofill.analyzePageFormSignals([
+    { type: 'email', name: 'email' },
+    { type: 'password', name: 'password' }
+  ]);
+  assert.equal(loginResult.shouldSuggest, false);
+
+  const appFormResult = Autofill.analyzePageFormSignals([
+    { type: 'text', name: 'fullName' },
+    { type: 'email', name: 'email' },
+    { type: 'tel', name: 'phone' },
+    { type: 'url', name: 'linkedin' }
+  ]);
+  assert.equal(appFormResult.shouldSuggest, true);
+  assert.equal(appFormResult.matchedKeys.length, 4);
+
+  // 4. Shared filterAutofillValues enforces blur, sensitive, experience, and prompt rules
+  const filtered = Autofill.filterAutofillValues(
+    {
+      fullName: 'Aarav Sharma',
+      mobile: '+91-9999999999',
+      email: 'aarav@example.com',
+      currentCompany: 'Acme',
+      whyJoin: 'Excited about distributed systems'
+    },
+    {
+      skipSensitiveAutofill: true,
+      skipExperienceAutofill: true,
+      privacyBlur: true,
+      respectBlurOnAutofill: true,
+      autofillPrompts: false
+    },
+    ['personal.email']
+  );
+  assert.equal(filtered.fullName, 'Aarav Sharma');
+  assert.equal(filtered.mobile, undefined);
+  assert.equal(filtered.email, undefined);
+  assert.equal(filtered.currentCompany, undefined);
+  assert.equal(filtered.whyJoin, undefined);
+});

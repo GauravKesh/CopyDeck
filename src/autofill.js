@@ -112,23 +112,132 @@
       .replace(/[_-]+/g, ' ')
       .trim();
 
+    if (type === 'email' && (!values || values.email)) {
+      return { key: 'email', label: 'Email', value: values ? values.email : '' };
+    }
+    if (type === 'tel' && (!values || values.mobile)) {
+      return { key: 'mobile', label: 'Mobile', value: values ? values.mobile : '' };
+    }
+
     if (!haystack) return null;
 
-    if (type === 'email' && values.email) {
-      return { key: 'email', label: 'Email', value: values.email };
-    }
-    if (type === 'tel' && values.mobile) {
-      return { key: 'mobile', label: 'Mobile', value: values.mobile };
-    }
-
     for (const rule of FIELD_RULES) {
-      const val = values[rule.key];
-      if (!val) continue;
+      if (values && !values[rule.key]) continue;
       if (rule.patterns.some((re) => re.test(haystack))) {
-        return { key: rule.key, label: rule.label, value: val };
+        return { key: rule.key, label: rule.label, value: values ? values[rule.key] : '' };
       }
     }
     return null;
+  }
+
+  const BLUR_FIELD_TO_AUTOFILL_KEYS = {
+    'personal.title': ['title'],
+    'personal.name': ['firstName', 'middleName', 'lastName', 'suffix', 'fullName'],
+    'personal.email': ['email'],
+    'personal.mobile': ['mobile'],
+    'personal.dob': ['dob'],
+    'personal.address': ['address'],
+    'personal.city': ['city'],
+    'personal.state': ['state'],
+    'personal.postalCode': ['postalCode'],
+    'personal.country': ['country'],
+    'links.linkedin': ['linkedin'],
+    'links.github': ['github'],
+    'links.portfolio': ['portfolio'],
+    'links.twitter': ['twitter'],
+    'edu.institution': ['university'],
+    'edu.degree': ['degree', 'branch'],
+    'edu.score': ['collegeCgpa', 'tenthScore', 'twelfthScore'],
+    'exp.company': ['currentCompany'],
+    'exp.role': ['currentRole'],
+    'skills.all': ['skills'],
+    'prompts.whyJoin': ['whyJoin'],
+    'prompts.strengths': ['strengths']
+  };
+
+  function filterAutofillValues(rawValues, settings, blurFieldsList) {
+    const out = { ...(rawValues || {}) };
+    const s = settings || {};
+    if (s.skipSensitiveAutofill) {
+      delete out.mobile;
+      delete out.dob;
+      delete out.address;
+      delete out.postalCode;
+    }
+    if (s.skipExperienceAutofill) {
+      [
+        'university',
+        'degree',
+        'branch',
+        'collegeCgpa',
+        'tenthScore',
+        'twelfthScore',
+        'currentCompany',
+        'currentRole',
+        'skills'
+      ].forEach((k) => delete out[k]);
+    }
+    if (s.privacyBlur && s.respectBlurOnAutofill) {
+      const list = Array.isArray(blurFieldsList)
+        ? blurFieldsList
+        : Array.isArray(s.privacyBlurFields)
+          ? s.privacyBlurFields
+          : [];
+      list.forEach((blurId) => {
+        const keys = BLUR_FIELD_TO_AUTOFILL_KEYS[blurId] || [];
+        keys.forEach((k) => delete out[k]);
+      });
+    }
+    if (s.autofillPrompts === false) {
+      delete out.whyJoin;
+      delete out.strengths;
+    }
+    return out;
+  }
+
+  function analyzePageFormSignals(fieldMetas, valuesOrNull) {
+    const list = Array.isArray(fieldMetas) ? fieldMetas : [];
+    let hasPassword = false;
+    let totalEditable = 0;
+    const matchedKeysSet = new Set();
+
+    list.forEach((meta) => {
+      if (!meta || typeof meta !== 'object') return;
+      const type = String(meta.type || '').toLowerCase();
+      if (type === 'password') {
+        hasPassword = true;
+        return;
+      }
+      if (
+        [
+          'hidden',
+          'search',
+          'submit',
+          'button',
+          'reset',
+          'checkbox',
+          'radio',
+          'file',
+          'image'
+        ].includes(type)
+      ) {
+        return;
+      }
+      totalEditable += 1;
+      const match = matchFieldRule(meta, valuesOrNull || null);
+      if (match && match.key) {
+        matchedKeysSet.add(match.key);
+      }
+    });
+
+    const matchedKeys = Array.from(matchedKeysSet);
+    const minNeeded = hasPassword ? 3 : 2;
+    return {
+      shouldSuggest: matchedKeys.length >= minNeeded,
+      hasPassword,
+      totalEditable,
+      matchedKeys
+    };
   }
 
   /**
@@ -327,8 +436,11 @@
 
   return {
     FIELD_RULES,
+    BLUR_FIELD_TO_AUTOFILL_KEYS,
     buildAutofillValues,
+    filterAutofillValues,
     matchFieldRule,
+    analyzePageFormSignals,
     getSerializableRules,
     runPageAutofillInTab,
     extractJobInfoFromTab

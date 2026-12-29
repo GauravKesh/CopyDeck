@@ -227,6 +227,37 @@
   const DEFAULT_CONTEXT_MENU_FIELDS = Object.freeze(CONTEXT_MENU_OPTIONS.map((o) => o.id));
   const VALID_CONTEXT_MENU_IDS = new Set(DEFAULT_CONTEXT_MENU_FIELDS);
 
+  const SUGGEST_ATS_PRESETS = Object.freeze([
+    'docs.google.com',
+    'boards.greenhouse.io',
+    'jobs.lever.co',
+    'myworkdayjobs.com',
+    'jobs.ashbyhq.com',
+    'wellfound.com',
+    'linkedin.com',
+    'indeed.com'
+  ]);
+
+  function normalizeDomainHost(raw) {
+    const text = String(raw || '').trim().toLowerCase();
+    if (!text) return '';
+    let host = text;
+    if (/^[a-z]+:\/\//.test(text)) {
+      try {
+        host = new URL(text).hostname.toLowerCase();
+      } catch {
+        return '';
+      }
+    } else {
+      host = text.replace(/\/.*$/, '').replace(/:\d+$/, '');
+    }
+    host = host.replace(/^www\./, '').replace(/^\*\./, '');
+    if (!host || !/^[a-z0-9.-]+$/.test(host) || !host.includes('.')) {
+      return '';
+    }
+    return host;
+  }
+
   const DEFAULT_SETTINGS = Object.freeze({
     privacyBlur: false,
     privacyBlurFields: DEFAULT_BLUR_FIELDS,
@@ -261,7 +292,12 @@
     skipExperienceAutofill: false,
     autofillMappings: [],
     domainProfileRules: [],
-    autoSwitchProfileByDomain: true
+    autoSwitchProfileByDomain: true,
+    formSuggestMode: 'off',
+    suggestBanner: true,
+    suggestInlineChip: true,
+    allowedSuggestDomains: [],
+    ignoredSuggestDomains: []
   });
 
   let sessionMemoryPass = '';
@@ -850,7 +886,18 @@
             .filter((r) => r.hostPattern && r.profileId)
         : [],
       autoSwitchProfileByDomain:
-        src.autoSwitchProfileByDomain === undefined ? true : Boolean(src.autoSwitchProfileByDomain)
+        src.autoSwitchProfileByDomain === undefined ? true : Boolean(src.autoSwitchProfileByDomain),
+      formSuggestMode: ['off', 'selected_sites', 'all_sites'].includes(src.formSuggestMode)
+        ? src.formSuggestMode
+        : 'off',
+      suggestBanner: src.suggestBanner === undefined ? true : Boolean(src.suggestBanner),
+      suggestInlineChip: src.suggestInlineChip === undefined ? true : Boolean(src.suggestInlineChip),
+      allowedSuggestDomains: Array.isArray(src.allowedSuggestDomains)
+        ? Array.from(new Set(src.allowedSuggestDomains.map(normalizeDomainHost).filter(Boolean)))
+        : [],
+      ignoredSuggestDomains: Array.isArray(src.ignoredSuggestDomains)
+        ? Array.from(new Set(src.ignoredSuggestDomains.map(normalizeDomainHost).filter(Boolean)))
+        : []
     };
   }
 
@@ -1501,9 +1548,11 @@
     PRIVACY_BLUR_GROUPS,
     PRIVACY_BLUR_OPTIONS,
     CONTEXT_MENU_OPTIONS,
+    SUGGEST_ATS_PRESETS,
     DEFAULT_SETTINGS,
     APPLICATION_STATUSES,
     MAX_IMPORT_BYTES,
+    normalizeDomainHost,
     normalizeSettings,
     loadSettings,
     saveSettings,
