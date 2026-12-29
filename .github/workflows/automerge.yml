@@ -1,0 +1,89 @@
+name: Auto-Merge to Main
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: >-
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.state == 'open'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check author or owner approval and enable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_FULL: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          repo = os.environ["REPO_FULL"]
+          owner = os.environ["REPO_OWNER"]
+          pr_num = os.environ["PR_NUMBER"]
+          pr_author = os.environ["PR_AUTHOR"]
+          head_sha = os.environ["HEAD_SHA"]
+
+          def run(cmd):
+              return subprocess.run(cmd, check=False, capture_output=True, text=True)
+
+          is_owner_pr = pr_author == owner
+          is_owner_approved = False
+
+          rev_res = run(["gh", "api", "--paginate", "--slurp", f"repos/{repo}/pulls/{pr_num}/reviews"])
+          if rev_res.returncode != 0:
+              print("Failed to fetch PR reviews:", rev_res.stderr, file=sys.stderr)
+              sys.exit(rev_res.returncode)
+
+          pages = json.loads(rev_res.stdout or "[]")
+          reviews = [r for page in pages for r in (page if isinstance(page, list) else [page])]
+          owner_reviews = [
+              r for r in reviews
+              if (r.get("user") or {}).get("login") == owner
+              and r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")
+          ]
+          if owner_reviews:
+              latest = owner_reviews[-1]
+              if latest.get("state") == "APPROVED" and latest.get("commit_id") == head_sha:
+                  is_owner_approved = True
+
+          if not (is_owner_pr or is_owner_approved):
+              print(f"PR #{pr_num} (author={pr_author}) awaits approval from @{owner} on {head_sha[:7]}.")
+              run(["gh", "pr", "merge", pr_num, "--disable-auto"])
+              sys.exit(0)
+
+          print(f"PR #{pr_num} authorized (owner_pr={is_owner_pr}, owner_approved={is_owner_approved}). Enabling auto-merge...")
+          auto_res = run(["gh", "pr", "merge", pr_num, "--auto", "--merge", "--match-head-commit", head_sha])
+          if auto_res.returncode == 0:
+              print(auto_res.stdout)
+              sys.exit(0)
+
+          # If all branch protection checks already passed ("clean status"), merge immediately.
+          combined_err = (auto_res.stderr or "") + (auto_res.stdout or "")
+          if "clean status" in combined_err.lower():
+              direct_res = run(["gh", "pr", "merge", pr_num, "--merge", "--match-head-commit", head_sha])
+              print(direct_res.stdout)
+              if direct_res.returncode != 0:
+                  print(direct_res.stderr, file=sys.stderr)
+                  sys.exit(direct_res.returncode)
+              sys.exit(0)
+
+          print(combined_err, file=sys.stderr)
+          sys.exit(auto_res.returncode)
+          PY
