@@ -1737,6 +1737,16 @@
     return /^https?:\/\//i.test(s) ? s : '';
   }
 
+  function closeAllAppliedStatusMenus(exceptWrap) {
+    document.querySelectorAll('.applied-status-wrap.open').forEach((wrap) => {
+      if (wrap === exceptWrap) return;
+      wrap.classList.remove('open');
+      const menu = wrap.querySelector('.applied-status-menu');
+      const trigger = wrap.querySelector('.status-pill-btn');
+      closeDropdownMenu(menu, trigger);
+    });
+  }
+
   function renderAppliedLog() {
     const list = state.appliedLog || [];
     els.appliedCount.textContent = `${list.length} ${list.length === 1 ? 'application' : 'applications'}`;
@@ -1784,33 +1794,86 @@
       const actions = document.createElement('div');
       actions.className = 'applied-actions';
 
-      const statusSel = document.createElement('select');
-      statusSel.className = 'status-select';
-      statusSel.setAttribute('aria-label', `Status for ${item.company}`);
+      const currentStatus = item.status || 'Applied';
+      const statusWrap = document.createElement('div');
+      statusWrap.className = 'applied-status-wrap';
+
+      const statusBtn = document.createElement('button');
+      statusBtn.type = 'button';
+      statusBtn.className = 'status-pill-btn';
+      statusBtn.setAttribute('data-status', currentStatus);
+      statusBtn.setAttribute('aria-haspopup', 'listbox');
+      statusBtn.setAttribute('aria-expanded', 'false');
+      statusBtn.setAttribute('aria-label', `Status for ${item.company}`);
+
+      const statusLabel = document.createElement('span');
+      statusLabel.textContent = currentStatus;
+      const chevron = createSvgFromSpecs(['<path d="m6 9 6 6 6-6"/>'], 'select-chevron');
+      statusBtn.append(statusLabel, chevron);
+
+      const statusMenu = document.createElement('div');
+      statusMenu.className = 'more-menu applied-status-menu hidden';
+      statusMenu.setAttribute('role', 'listbox');
+
       Storage.APPLICATION_STATUSES.forEach((st) => {
-        const opt = document.createElement('option');
-        opt.value = st;
-        opt.textContent = st;
-        statusSel.appendChild(opt);
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.role = 'option';
+        const isCurrent = st === currentStatus;
+        optBtn.className = `more-menu-item profile-menu-item${isCurrent ? ' active' : ''}`;
+        optBtn.setAttribute('aria-selected', String(isCurrent));
+
+        const check = document.createElement('span');
+        check.className = 'profile-menu-check';
+        check.textContent = '✓';
+
+        const stName = document.createElement('span');
+        stName.textContent = st;
+
+        optBtn.append(check, stName);
+        optBtn.addEventListener('click', async () => {
+          item.status = st;
+          closeAllAppliedStatusMenus();
+          state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+          renderAppliedLog();
+          showToast(`Status: ${st}`);
+        });
+        statusMenu.appendChild(optBtn);
       });
-      statusSel.value = item.status || 'Applied';
-      statusSel.addEventListener('change', async () => {
-        item.status = statusSel.value;
-        state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
-        showToast(`Status: ${item.status}`);
+
+      statusBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeAllAppliedStatusMenus(statusWrap);
+        const willOpen = statusMenu.classList.contains('hidden');
+        statusMenu.classList.toggle('hidden', !willOpen);
+        statusWrap.classList.toggle('open', willOpen);
+        statusBtn.setAttribute('aria-expanded', String(willOpen));
       });
+
+      statusWrap.append(statusBtn, statusMenu);
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
-      delBtn.className = 'btn btn-sm btn-danger';
-      delBtn.textContent = 'Remove';
+      delBtn.className = 'btn btn-sm btn-danger btn-icon-sm';
+      delBtn.title = `Remove ${item.company}`;
+      delBtn.setAttribute('aria-label', `Remove ${item.company}`);
+      delBtn.appendChild(
+        createSvgFromSpecs(
+          [
+            '<path d="M3 6h18"/>',
+            '<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>',
+            '<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'
+          ],
+          'icon-svg'
+        )
+      );
       delBtn.addEventListener('click', async () => {
         state.appliedLog.splice(idx, 1);
         state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
         renderAppliedLog();
       });
 
-      actions.append(statusSel, delBtn);
+      actions.append(statusWrap, delBtn);
       card.append(info, actions);
       els.appliedList.appendChild(card);
     });
@@ -2279,6 +2342,9 @@
       if (els.profileMenuWrap && !els.profileMenuWrap.contains(ev.target)) {
         closeProfileMenu();
       }
+      if (!ev.target || !ev.target.closest || !ev.target.closest('.applied-status-wrap')) {
+        closeAllAppliedStatusMenus();
+      }
       if (
         state.aiOpen &&
         els.aiPanel &&
@@ -2306,6 +2372,7 @@
         }
         closeMoreMenu();
         closeProfileMenu();
+        closeAllAppliedStatusMenus();
         setAiOpen(false);
         setContextOpen(false);
       }

@@ -1601,7 +1601,7 @@ body.full-mode .form-section {
 }
 
 .applied-header {
-  padding: 12px 16px 10px;
+  padding: 12px 16px;
   border-bottom: 0.5px solid var(--border);
   background: var(--bg);
   display: flex;
@@ -1627,20 +1627,23 @@ body.full-mode .form-section {
 .applied-add-grid {
   display: grid;
   grid-template-columns: 1fr 1fr 1.2fr auto;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
 .applied-add-grid input {
   width: 100%;
+  height: 34px;
   background: var(--surface);
   color: var(--text);
-  border: 0.5px solid var(--border);
-  border-radius: 10px;
-  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  padding: 0 11px;
   font-family: inherit;
   font-size: 12px;
   outline: none;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .applied-add-grid input:focus {
@@ -1652,17 +1655,24 @@ body.full-mode .form-section {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   background: var(--surface);
   border-radius: 16px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   box-shadow: var(--shadow-card);
+  break-inside: avoid;
+  page-break-inside: avoid;
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.applied-card:hover {
+  box-shadow: var(--shadow-card-hover);
 }
 
 .applied-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -1670,6 +1680,9 @@ body.full-mode .form-section {
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .applied-meta {
@@ -1700,21 +1713,61 @@ body.full-mode .form-section {
   flex-shrink: 0;
 }
 
-.status-select {
-  height: 26px;
-  padding: 0 8px;
+.applied-status-wrap {
+  position: relative;
+}
+
+.applied-status-wrap.open {
+  z-index: 35;
+}
+
+.status-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: 999px;
-  border: 0.5px solid var(--border);
-  background: var(--surface-subtle);
-  color: var(--text);
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
-  outline: none;
   cursor: pointer;
+  transition: filter 0.15s ease, transform 0.12s ease;
 }
 
-@media (max-width: 480px) {
+.status-pill-btn:hover {
+  filter: brightness(0.95);
+}
+
+.status-pill-btn:active {
+  transform: scale(0.96);
+}
+
+.status-pill-btn[data-status="Interview"] {
+  background: rgba(255, 149, 0, 0.15);
+  color: var(--warning);
+}
+
+.status-pill-btn[data-status="Offer"] {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.status-pill-btn[data-status="Rejected"] {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.applied-status-menu {
+  right: 0;
+  left: auto;
+  min-width: 132px;
+}
+
+@media (max-width: 560px) {
   .applied-add-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -1964,14 +2017,22 @@ body.full-mode.wide-view .app-shell {
   width: 100%;
 }
 
-body.full-mode.wide-view .index-list {
+body.full-mode.wide-view #indexList {
   display: block;
   column-width: 310px;
   column-gap: 12px;
   padding: 8px 16px 24px;
 }
 
-body.full-mode.wide-view .index-list .index-card {
+body.full-mode.wide-view #appliedList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+  align-items: start;
+  padding: 12px 16px 24px;
+}
+
+body.full-mode.wide-view #indexList .index-card {
   display: inline-block;
   width: 100%;
   margin-bottom: 12px;

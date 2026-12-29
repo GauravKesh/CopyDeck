@@ -12,6 +12,7 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 ## Table of Contents
 
 - [Why Use CopyDeck?](#why-use-copydeck)
+- [Screenshots](#screenshots)
 - [Quick Install (30 Seconds)](#quick-install-30-seconds)
 - [Core Features](#core-features)
 - [Keyboard Shortcuts](#keyboard-shortcuts)
@@ -30,6 +31,22 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 - **1-Click Form Autofill & Right-Click Paste** — Click the **Fill** wand icon to populate empty form fields (including Google Forms), or right-click any text box and choose **CopyDeck — Paste Field**.
 - **100% Local & Zero Accounts** — No backend, no analytics, no internet connection required, and zero third-party runtime dependencies.
 - **Flexible Views** — Works as a compact toolbar popup, a full browser tab (`↗`), or a full-page **Expand** multi-column grid view with header search and light/dark themes.
+
+---
+
+## Screenshots
+
+### Full-Page Expanded Grid View (Universal Index)
+![CopyDeck Full-Page Expanded Grid View](docs/screenshots/full-grid-index.jpg)
+
+### Compact Chrome Popup (One-Click Copy)
+![CopyDeck Compact Toolbar Popup](docs/screenshots/popup-index.jpg)
+
+### Full-Tab Profile Editor
+![CopyDeck Profile Editor](docs/screenshots/edit-profile.jpg)
+
+### Applied Jobs Tracker
+![CopyDeck Applied Jobs Tracker](docs/screenshots/applied-tracker.png)
 
 ---
 
