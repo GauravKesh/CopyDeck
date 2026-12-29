@@ -59,10 +59,20 @@ function resolveMenuValue(key, profile, context, dateFormat) {
     whyJoin: Core.applyTemplate(profile.prompts.whyJoin, ctx, profile).trim(),
     strengths: Core.applyTemplate(profile.prompts.strengths, ctx, profile).trim()
   };
+  if (key.startsWith('cf_')) {
+    const cfId = key.slice(3);
+    const match = (profile.customFields || []).find((cf) => cf && cf.id === cfId);
+    return match ? Core.applyTemplate(match.value, ctx, profile).trim() : '';
+  }
+
   return map[key] || '';
 }
 
-function rebuildContextMenus() {
+function rebuildContextMenus(allowedIds, customFields) {
+  const allowSet =
+    Array.isArray(allowedIds) && allowedIds.length > 0
+      ? new Set(allowedIds)
+      : new Set(MENU_SPECS.map((m) => m.id));
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: ROOT_MENU_ID,
@@ -70,10 +80,22 @@ function rebuildContextMenus() {
       contexts: ['editable']
     });
     for (const item of MENU_SPECS) {
+      if (!allowSet.has(item.id)) continue;
       chrome.contextMenus.create({
         id: `copydeck_${item.id}`,
         parentId: ROOT_MENU_ID,
         title: item.title,
+        contexts: ['editable']
+      });
+    }
+    const extraFields = Array.isArray(customFields)
+      ? customFields.filter((cf) => cf && cf.id && cf.label && cf.value).slice(0, 8)
+      : [];
+    for (const cf of extraFields) {
+      chrome.contextMenus.create({
+        id: `copydeck_cf_${cf.id}`,
+        parentId: ROOT_MENU_ID,
+        title: String(cf.label).slice(0, 40),
         contexts: ['editable']
       });
     }
@@ -116,6 +138,8 @@ function insertTextIntoFocusedElement(textToInsert) {
 }
 
 async function syncContextMenus() {
+  let allowedIds = null;
+  let customFields = [];
   try {
     const Storage = globalThis.MyDataStorage;
     if (Storage && typeof Storage.loadSettings === 'function') {
@@ -124,11 +148,21 @@ async function syncContextMenus() {
         chrome.contextMenus.removeAll();
         return;
       }
+      if (settings && Array.isArray(settings.contextMenuFields)) {
+        allowedIds = settings.contextMenuFields;
+      }
+    }
+    if (Storage && typeof Storage.loadProfile === 'function') {
+      const lockStatus = await Storage.getAppLockStatus();
+      if (!lockStatus.enabled || lockStatus.unlocked) {
+        const prof = await Storage.loadProfile();
+        customFields = prof && Array.isArray(prof.customFields) ? prof.customFields : [];
+      }
     }
   } catch {
-    // Fallback to creating menus cleanly
+    // Fallback to default menus cleanly
   }
-  rebuildContextMenus();
+  rebuildContextMenus(allowedIds, customFields);
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -142,7 +176,11 @@ chrome.runtime.onStartup.addListener(() => {
 if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     const Storage = globalThis.MyDataStorage;
-    if (areaName === 'local' && Storage && changes[Storage.SETTINGS_KEY]) {
+    if (
+      areaName === 'local' &&
+      Storage &&
+      (changes[Storage.SETTINGS_KEY] || changes[Storage.PROFILES_KEY] || changes[Storage.STORAGE_KEY])
+    ) {
       syncContextMenus();
     }
   });

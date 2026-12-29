@@ -168,6 +168,18 @@
         <button
           type="button"
           class="icon-btn"
+          id="cmdPaletteBtn"
+          title="Command Palette (Cmd/Ctrl + K)"
+          aria-label="Open Command Palette"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"></path>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
           id="openSettingsBtn"
           title="Settings &amp; Privacy"
           aria-label="Open Settings and Privacy"
@@ -326,13 +338,20 @@
               <option value="full">Full (01 Aug 2019)</option>
             </select>
           </div>
-          <button type="button" class="btn btn-sm btn-primary" id="quickLogAppliedBtn">
-            + Log Applied
-          </button>
+          <div class="context-actions-row">
+            <button type="button" class="btn btn-sm btn-secondary" id="detectJobBtn" title="Extract Company &amp; Role from current webpage tab">
+              Detect Page
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="quickLogAppliedBtn">
+              + Log Applied
+            </button>
+          </div>
         </div>
 
         <div class="category-chips" id="categoryChips" role="tablist" aria-label="Filter by category"></div>
       </div>
+
+      <div class="duplicate-banner hidden" id="duplicateWarningBanner" role="status"></div>
 
       <div class="index-list" id="indexList" role="list"></div>
 
@@ -726,17 +745,22 @@
         <!-- 9. Prompts (Why I Want to Join & What I'm Good At) -->
         <section class="form-section" id="sec-prompts">
           <div class="section-header">
-            <h2>Prompts &amp; Strengths</h2>
+            <h2>Prompts, Variants &amp; Snippets</h2>
             <div class="section-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="addVariantBtn">+ Add Variant</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="addCoverLetterStarterBtn">+ Cover Letter</button>
               <button type="button" class="btn btn-sm btn-secondary" id="addPromptBtn">+ Add Prompt</button>
               <button type="button" class="btn btn-sm btn-secondary" data-section-custom="prompts">+ Custom Field</button>
             </div>
           </div>
           <div class="field">
-            <label for="prompts_whyJoin">
-              Why I Want to Join
-              <span class="hint">(Supports <code>{company}</code>, <code>{role}</code>, <code>{today}</code>, <code>{fullName}</code>, <code>{university}</code>, <code>{cgpa}</code>, <code>{topSkills}</code>)</span>
-            </label>
+            <div class="field-label-row">
+              <label for="prompts_whyJoin">
+                Why I Want to Join
+                <span class="hint">(Supports <code>{company}</code>, <code>{role}</code>, <code>{today}</code>, <code>{fullName}</code>, <code>{university}</code>, <code>{cgpa}</code>, <code>{topSkills}</code>)</span>
+              </label>
+              <span class="char-counter" id="whyJoinCounter">0 chars · 0 words</span>
+            </div>
             <textarea
               id="prompts_whyJoin"
               rows="3"
@@ -744,13 +768,17 @@
             ></textarea>
           </div>
           <div class="field">
-            <label for="prompts_strengths">What I'm Good At</label>
+            <div class="field-label-row">
+              <label for="prompts_strengths">What I'm Good At</label>
+              <span class="char-counter" id="strengthsCounter">0 chars · 0 words</span>
+            </div>
             <textarea
               id="prompts_strengths"
               rows="3"
               placeholder="Highlight your core engineering strengths and impact..."
             ></textarea>
           </div>
+          <div id="promptVariantsList" class="repeatable-list"></div>
           <div id="customPromptsList" class="repeatable-list"></div>
           <div id="secCustom_prompts" class="repeatable-list"></div>
         </section>
@@ -800,6 +828,7 @@
             <button type="button" class="btn btn-primary" id="backupPasteJsonBtn">Paste JSON</button>
             <button type="button" class="btn btn-secondary" id="backupEditJsonBtn">Edit as JSON</button>
             <button type="button" class="btn btn-secondary" id="exportJsonBtn">Export JSON</button>
+            <button type="button" class="btn btn-secondary" id="exportPublicJsonBtn" title="Export JSON with your selected sensitive blur fields stripped">Export Public JSON</button>
             <button type="button" class="btn btn-secondary" id="exportEncryptedBtn">Export Encrypted JSON</button>
             <button type="button" class="btn btn-secondary" id="exportCsvBtn">Export Excel / CSV</button>
             <label class="btn btn-secondary file-label">
@@ -870,17 +899,26 @@
             <h2 class="applied-title">Applied Tracker</h2>
             <span class="index-count" id="appliedCount">0 applications</span>
           </div>
-          <button type="button" class="btn btn-sm btn-secondary" id="exportAppliedCsvBtn">
-            Export CSV
-          </button>
+          <div class="section-actions">
+            <button type="button" class="btn btn-sm btn-secondary" id="appliedExtractBtn" title="Fill company, role, and URL from active browser tab">
+              Detect Page
+            </button>
+            <button type="button" class="btn btn-sm btn-secondary" id="exportAppliedCsvBtn">
+              Export CSV
+            </button>
+          </div>
         </div>
+
+        <div class="applied-stats-row" id="appliedStatsRow"></div>
 
         <form id="appliedAddForm" class="applied-add-grid">
           <input type="text" id="appliedCompanyInput" placeholder="Company" required />
           <input type="text" id="appliedRoleInput" placeholder="Role" />
           <input type="url" id="appliedUrlInput" placeholder="Job URL (optional)" />
+          <input type="date" id="appliedFollowUpInput" title="Optional follow-up reminder date" aria-label="Follow-up date" />
           <button type="submit" class="btn btn-sm btn-primary">+ Log</button>
         </form>
+        <div class="duplicate-banner hidden" id="appliedDuplicateBanner" role="status"></div>
       </div>
 
       <div class="index-list" id="appliedList" role="list"></div>
@@ -903,12 +941,26 @@
       >
         <h3 class="app-dialog-title" id="appDialogTitle">Confirm</h3>
         <p class="app-dialog-message hidden" id="appDialogMessage"></p>
-        <input
-          type="text"
-          class="app-dialog-input hidden"
-          id="appDialogInput"
-          autocomplete="off"
-        />
+        <div class="date-input-wrap hidden" id="appDialogInputWrap">
+          <input
+            type="text"
+            class="app-dialog-input hidden"
+            id="appDialogInput"
+            autocomplete="off"
+          />
+          <span class="date-picker-btn hidden" id="appDialogDatePickerBtn" title="Pick date from calendar">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+              <path d="M16 2v4M8 2v4M3 10h18"></path>
+            </svg>
+            <input
+              type="date"
+              class="native-date-picker"
+              id="appDialogDatePicker"
+              aria-label="Pick date from calendar"
+            />
+          </span>
+        </div>
         <div class="app-dialog-actions">
           <button type="button" class="btn btn-sm btn-secondary" id="appDialogCancelBtn">Cancel</button>
           <button type="button" class="btn btn-sm btn-primary" id="appDialogConfirmBtn">OK</button>
@@ -966,6 +1018,19 @@
                 class="settings-nav-item"
                 role="tab"
                 aria-selected="false"
+                data-settings-tab="copy"
+              >
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="8" height="4" x="8" y="2" rx="1"></rect>
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                </svg>
+                <span>Copy &amp; Shortcuts</span>
+              </button>
+              <button
+                type="button"
+                class="settings-nav-item"
+                role="tab"
+                aria-selected="false"
                 data-settings-tab="autofill"
               >
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1003,6 +1068,7 @@
               </div>
               <div class="settings-row-actions">
                 <button type="button" class="btn btn-sm btn-secondary" id="settingsPrivacyKeyBtn">Privacy Key</button>
+                <button type="button" class="btn btn-sm btn-danger hidden" id="settingsClearPrivacyKeyBtn">Clear Key</button>
                 <label class="toggle-switch" for="set_privacyBlur" aria-label="Toggle Privacy Blur">
                   <input type="checkbox" id="set_privacyBlur" />
                   <span class="toggle-slider"></span>
@@ -1011,31 +1077,98 @@
             </div>
 
             <div class="settings-row settings-row-stack">
-              <div class="settings-row-top">
-                <div class="settings-row-text">
+              <button
+                type="button"
+                class="settings-disclosure-btn"
+                id="toggleBlurPickerBtn"
+                aria-expanded="false"
+              >
+                <span class="settings-row-text">
                   <span class="settings-label">What to Blur &amp; Lock</span>
-                  <span class="settings-desc">Pick any field or section to hide &amp; edit-lock when Privacy Blur is ON</span>
+                  <span class="settings-desc">Click to expand sections and pick individual fields to hide &amp; lock</span>
+                </span>
+                <span class="settings-disclosure-meta">
+                  <span class="blur-summary-pill" id="blurSummaryPill">14/55</span>
+                  <svg class="select-chevron disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6"></path>
+                  </svg>
+                </span>
+              </button>
+              <div class="blur-picker-body hidden" id="blurPickerBody">
+                <div class="blur-picker-toolbar">
+                  <span class="blur-picker-hint">Click any section below to view its fields</span>
+                  <div class="blur-bulk-actions">
+                    <button type="button" class="blur-bulk-btn" id="blurSelectAllBtn">All</button>
+                    <button type="button" class="blur-bulk-btn" id="blurDefaultsBtn">Defaults</button>
+                    <button type="button" class="blur-bulk-btn" id="blurSelectNoneBtn">None</button>
+                  </div>
                 </div>
-                <div class="blur-bulk-actions">
-                  <button type="button" class="blur-bulk-btn" id="blurSelectAllBtn">All</button>
-                  <button type="button" class="blur-bulk-btn" id="blurDefaultsBtn">Defaults</button>
-                  <button type="button" class="blur-bulk-btn" id="blurSelectNoneBtn">None</button>
-                </div>
+                <div class="blur-chips-grid" id="privacyBlurChips"></div>
               </div>
-              <div class="blur-chips-grid" id="privacyBlurChips"></div>
+            </div>
+
+            <label class="settings-row" for="set_blockBlurredCopy">
+              <div class="settings-row-text">
+                <span class="settings-label">Block Copying Blurred Fields</span>
+                <span class="settings-desc">Prevent copying hidden Index values while Privacy Blur is ON</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_blockBlurredCopy" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_blurOnOpen">
+              <div class="settings-row-text">
+                <span class="settings-label">Auto-Blur on Startup</span>
+                <span class="settings-desc">Automatically enable Privacy Blur whenever CopyDeck opens</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_blurOnOpen" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_autoLockTimeoutMin">Auto-Lock Inactivity Timeout</label>
+                <span class="settings-desc">Automatically lock vault after idle time (when App Lock is enabled)</span>
+              </div>
+              <select id="set_autoLockTimeoutMin" class="settings-select">
+                <option value="0">Never</option>
+                <option value="1">1 min</option>
+                <option value="5">5 min</option>
+                <option value="15">15 min</option>
+                <option value="30">30 min</option>
+              </select>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_copyToastMode">Copy Toast Notifications</label>
+                <span class="settings-desc">Show field name, generic message, or turn off copy alerts completely</span>
+              </div>
+              <select id="set_copyToastMode" class="settings-select">
+                <option value="full">Show Field Name</option>
+                <option value="generic">Generic ("Copied to clipboard")</option>
+                <option value="off">Off (No Toast)</option>
+              </select>
             </div>
 
             <div class="settings-row">
               <div class="settings-row-text">
                 <label class="settings-label" for="set_autoClearClipboardSec">Auto-Clear Clipboard</label>
-                <span class="settings-desc">Automatically wipe copied values after a timeout</span>
+                <span class="settings-desc">Automatically wipe copied values after a timeout or clear right now</span>
               </div>
-              <select id="set_autoClearClipboardSec" class="settings-select">
-                <option value="0">Never</option>
-                <option value="15">15 sec</option>
-                <option value="30">30 sec</option>
-                <option value="60">60 sec</option>
-              </select>
+              <div class="settings-row-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="clearClipboardNowBtn">Clear Now</button>
+                <select id="set_autoClearClipboardSec" class="settings-select">
+                  <option value="0">Never</option>
+                  <option value="15">15 sec</option>
+                  <option value="30">30 sec</option>
+                  <option value="60">60 sec</option>
+                </select>
+              </div>
             </div>
 
             <label class="settings-row" for="set_skipSensitiveAutofill">
@@ -1059,6 +1192,29 @@
                 <span class="toggle-slider"></span>
               </span>
             </label>
+
+            <div class="settings-row settings-row-stack">
+              <button
+                type="button"
+                class="settings-disclosure-btn"
+                id="toggleContextMenuPickerBtn"
+                aria-expanded="false"
+              >
+                <span class="settings-row-text">
+                  <span class="settings-label">Customize Right-Click Menu Fields</span>
+                  <span class="settings-desc">Choose which fields appear in browser right-click menu (+ custom fields)</span>
+                </span>
+                <span class="settings-disclosure-meta">
+                  <span class="blur-summary-pill" id="contextMenuSummaryPill">17/17</span>
+                  <svg class="select-chevron disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6"></path>
+                  </svg>
+                </span>
+              </button>
+              <div class="blur-picker-body hidden" id="contextMenuPickerBody">
+                <div class="blur-group-chips" id="contextMenuChips"></div>
+              </div>
+            </div>
               </div>
             </section>
 
@@ -1086,6 +1242,27 @@
                 <option value="index">Universal Index</option>
                 <option value="edit">Edit Data</option>
                 <option value="applied">Applied Tracker</option>
+              </select>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_defaultCategory">Default Index Category</label>
+                <span class="settings-desc">Initial category filter shown in Universal Index</span>
+              </div>
+              <select id="set_defaultCategory" class="settings-select">
+                <option value="all">All</option>
+                <option value="pinned">Pinned</option>
+                <option value="personal">Personal</option>
+                <option value="links">Links</option>
+                <option value="education">Education</option>
+                <option value="experience">Experience</option>
+                <option value="skills">Skills</option>
+                <option value="projects">Projects</option>
+                <option value="oss">Open Source</option>
+                <option value="certifications">Certifications</option>
+                <option value="prompts">Prompts</option>
+                <option value="custom">Custom</option>
               </select>
             </div>
 
@@ -1124,6 +1301,62 @@
               </span>
             </label>
 
+            <label class="settings-row" for="set_expandMultilineByDefault">
+              <div class="settings-row-text">
+                <span class="settings-label">Expand Long Text by Default</span>
+                <span class="settings-desc">Show full multiline descriptions &amp; answers automatically</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_expandMultilineByDefault" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_hideEmptyFields">
+              <div class="settings-row-text">
+                <span class="settings-label">Hide Empty Field Prompts</span>
+                <span class="settings-desc">Hide "Not added yet" placeholders on Index cards</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_hideEmptyFields" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_uiScale">Interface Text Scale</label>
+                <span class="settings-desc">Adjust card &amp; form sizing across popup and full tab</span>
+              </div>
+              <select id="set_uiScale" class="settings-select">
+                <option value="compact">Compact</option>
+                <option value="default">Default</option>
+                <option value="comfortable">Comfortable</option>
+              </select>
+            </div>
+
+            <label class="settings-row" for="set_showCategoryBar">
+              <div class="settings-row-text">
+                <span class="settings-label">Show Category Filter Bar</span>
+                <span class="settings-desc">Display horizontal category chips under the Search bar</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_showCategoryBar" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_openContextOnStart">
+              <div class="settings-row-text">
+                <span class="settings-label">Open Company/Role Bar on Startup</span>
+                <span class="settings-desc">Expand target company &amp; role bar automatically on launch</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_openContextOnStart" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
             <label class="settings-row" for="set_wideView">
               <div class="settings-row-text">
                 <span class="settings-label">Expanded Grid in Full Tab</span>
@@ -1134,6 +1367,72 @@
                 <span class="toggle-slider"></span>
               </span>
             </label>
+              </div>
+            </section>
+
+            <section class="settings-group settings-panel hidden" data-settings-panel="copy" role="tabpanel">
+              <h3 class="settings-group-title">Copy Formatting &amp; Hotkeys</h3>
+              <div class="settings-card">
+                <label class="settings-row" for="set_trimCopiedText">
+                  <div class="settings-row-text">
+                    <span class="settings-label">Trim Extra Whitespace on Copy</span>
+                    <span class="settings-desc">Remove leading and trailing spaces when copying any value</span>
+                  </div>
+                  <span class="toggle-switch">
+                    <input type="checkbox" id="set_trimCopiedText" />
+                    <span class="toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="settings-row" for="set_singleLineCopy">
+                  <div class="settings-row-text">
+                    <span class="settings-label">Flatten Multiline to Single Line</span>
+                    <span class="settings-desc">Convert line breaks to spaces for single-line form inputs</span>
+                  </div>
+                  <span class="toggle-switch">
+                    <input type="checkbox" id="set_singleLineCopy" />
+                    <span class="toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="settings-row" for="set_enableNumberShortcuts">
+                  <div class="settings-row-text">
+                    <span class="settings-label">Quick-Copy Number Keys (1–9)</span>
+                    <span class="settings-desc">Press number keys 1–9 in Universal Index to copy top cards</span>
+                  </div>
+                  <span class="toggle-switch">
+                    <input type="checkbox" id="set_enableNumberShortcuts" />
+                    <span class="toggle-slider"></span>
+                  </span>
+                </label>
+              </div>
+
+              <h3 class="settings-group-title" style="margin-top: 8px;">Keyboard Shortcuts</h3>
+              <div class="settings-card shortcuts-list">
+                <div class="settings-row shortcut-row">
+                  <span class="settings-label">Focus Search Bar</span>
+                  <kbd class="shortcut-key-pill">/</kbd>
+                </div>
+                <div class="settings-row shortcut-row">
+                  <span class="settings-label">Quick-Copy Card 1–9</span>
+                  <kbd class="shortcut-key-pill">1 – 9</kbd>
+                </div>
+                <div class="settings-row shortcut-row">
+                  <span class="settings-label">Navigate Cards</span>
+                  <kbd class="shortcut-key-pill">↑ / ↓</kbd>
+                </div>
+                <div class="settings-row shortcut-row">
+                  <span class="settings-label">Copy Focused Card</span>
+                  <kbd class="shortcut-key-pill">Enter</kbd>
+                </div>
+                <div class="settings-row shortcut-row">
+                  <span class="settings-label">Open Command Palette</span>
+                  <kbd class="shortcut-key-pill">⌘K / Ctrl+K</kbd>
+                </div>
+                <div class="settings-row shortcut-row">
+                  <span class="settings-label">Clear Search / Close Settings</span>
+                  <kbd class="shortcut-key-pill">Esc</kbd>
+                </div>
               </div>
             </section>
 
@@ -1160,7 +1459,101 @@
                 <input type="checkbox" id="set_autofillOverwrite" />
                 <span class="toggle-slider"></span>
               </span>
-                </label>
+            </label>
+
+            <label class="settings-row" for="set_confirmOverwriteFill">
+              <div class="settings-row-text">
+                <span class="settings-label">Confirm Before Overwriting</span>
+                <span class="settings-desc">Ask confirmation before replacing existing form values during Fill</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_confirmOverwriteFill" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_closePopupAfterFill">
+              <div class="settings-row-text">
+                <span class="settings-label">Close Popup After Fill</span>
+                <span class="settings-desc">Automatically close the compact popup after 1-click Fill succeeds</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_closePopupAfterFill" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_autoLogOnFill">
+              <div class="settings-row-text">
+                <span class="settings-label">Auto-Log Applied After Fill</span>
+                <span class="settings-desc">Automatically save filled pages into Applied Tracker</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_autoLogOnFill" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_respectBlurOnAutofill">
+              <div class="settings-row-text">
+                <span class="settings-label">Exclude Blurred Fields from Fill</span>
+                <span class="settings-desc">Omit any Privacy-Blurred fields during 1-click Fill while blur is ON</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_respectBlurOnAutofill" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_skipExperienceAutofill">
+              <div class="settings-row-text">
+                <span class="settings-label">Skip Work &amp; Academic Details</span>
+                <span class="settings-desc">Fill only personal contact details &amp; links during 1-click Fill</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_skipExperienceAutofill" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_autoSwitchProfileByDomain">
+              <div class="settings-row-text">
+                <span class="settings-label">Auto-Switch Profile by Website</span>
+                <span class="settings-desc">Pick matching saved profile automatically when opening a rule domain</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_autoSwitchProfileByDomain" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+              </div>
+
+              <h3 class="settings-group-title" style="margin-top: 8px;">Custom Field Autofill Mappings</h3>
+              <div class="settings-card">
+                <div class="settings-row settings-row-stack">
+                  <div class="settings-row-top">
+                    <div class="settings-row-text">
+                      <span class="settings-label">Portal Question Aliases</span>
+                      <span class="settings-desc">Match form keywords (e.g. "work authorization", "hear about us") to exact answers</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary" id="addAutofillMappingBtn">+ Add Mapping</button>
+                  </div>
+                  <div class="rules-editor-list" id="autofillMappingsList"></div>
+                </div>
+              </div>
+
+              <h3 class="settings-group-title" style="margin-top: 8px;">Website → Profile Rules</h3>
+              <div class="settings-card">
+                <div class="settings-row settings-row-stack">
+                  <div class="settings-row-top">
+                    <div class="settings-row-text">
+                      <span class="settings-label">Auto-Select Profile per ATS / Site</span>
+                      <span class="settings-desc">Switch profiles automatically when URL matches (e.g. greenhouse.io, lever.co)</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary" id="addDomainRuleBtn">+ Add Rule</button>
+                  </div>
+                  <div class="rules-editor-list" id="domainProfileRulesList"></div>
+                </div>
               </div>
             </section>
 
@@ -1193,6 +1586,26 @@
             Unlock Vault
           </button>
         </form>
+      </div>
+    </div>
+
+    <div class="cmd-palette-backdrop hidden" id="cmdPaletteBackdrop" role="presentation">
+      <div class="cmd-palette" id="cmdPalette" role="dialog" aria-modal="true" aria-label="Command Palette">
+        <div class="cmd-search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            type="search"
+            id="cmdPaletteInput"
+            class="cmd-palette-input"
+            placeholder="Type to copy any field, switch profile, or run action..."
+            autocomplete="off"
+          />
+          <kbd class="shortcut-key-pill">Esc</kbd>
+        </div>
+        <div class="cmd-palette-list" id="cmdPaletteList" role="listbox"></div>
       </div>
     </div>
 

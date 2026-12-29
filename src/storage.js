@@ -190,18 +190,78 @@
 
   const VALID_BLUR_IDS = new Set(PRIVACY_BLUR_OPTIONS.map((o) => o.id));
 
+  const VALID_DEFAULT_CATEGORIES = new Set([
+    'all',
+    'pinned',
+    'personal',
+    'links',
+    'education',
+    'experience',
+    'skills',
+    'projects',
+    'oss',
+    'certifications',
+    'prompts',
+    'custom'
+  ]);
+
+  const CONTEXT_MENU_OPTIONS = Object.freeze([
+    { id: 'fullName', label: 'Full Name' },
+    { id: 'firstName', label: 'First Name' },
+    { id: 'lastName', label: 'Last Name' },
+    { id: 'email', label: 'Email Address' },
+    { id: 'mobile', label: 'Mobile Number' },
+    { id: 'linkedin', label: 'LinkedIn URL' },
+    { id: 'github', label: 'GitHub URL' },
+    { id: 'portfolio', label: 'Portfolio URL' },
+    { id: 'address', label: 'Full Address' },
+    { id: 'dob', label: 'Date of Birth' },
+    { id: 'college', label: 'University / College' },
+    { id: 'collegeCgpa', label: 'College CGPA' },
+    { id: 'tenthScore', label: '10th Score' },
+    { id: 'twelfthScore', label: '12th Score' },
+    { id: 'skills', label: 'All Technical Skills' },
+    { id: 'whyJoin', label: 'Why I Want to Join' },
+    { id: 'strengths', label: "What I'm Good At" }
+  ]);
+  const DEFAULT_CONTEXT_MENU_FIELDS = Object.freeze(CONTEXT_MENU_OPTIONS.map((o) => o.id));
+  const VALID_CONTEXT_MENU_IDS = new Set(DEFAULT_CONTEXT_MENU_FIELDS);
+
   const DEFAULT_SETTINGS = Object.freeze({
     privacyBlur: false,
     privacyBlurFields: DEFAULT_BLUR_FIELDS,
+    blockBlurredCopy: false,
+    blurOnOpen: false,
+    autoLockTimeoutMin: 0,
+    copyToastMode: 'full',
+    redactCopyToasts: false,
     autoClearClipboardSec: 0,
     skipSensitiveAutofill: false,
     enableContextMenu: true,
+    contextMenuFields: DEFAULT_CONTEXT_MENU_FIELDS,
     defaultView: 'index',
+    defaultCategory: 'all',
+    uiScale: 'default',
+    showCategoryBar: true,
+    openContextOnStart: false,
     wideView: false,
     compactDensity: false,
     showShortcutBadges: true,
+    expandMultilineByDefault: false,
+    hideEmptyFields: false,
+    trimCopiedText: true,
+    singleLineCopy: false,
+    enableNumberShortcuts: true,
     autofillOverwrite: false,
-    autofillPrompts: true
+    autofillPrompts: true,
+    confirmOverwriteFill: false,
+    closePopupAfterFill: false,
+    autoLogOnFill: false,
+    respectBlurOnAutofill: false,
+    skipExperienceAutofill: false,
+    autofillMappings: [],
+    domainProfileRules: [],
+    autoSwitchProfileByDomain: true
   });
 
   let sessionMemoryPass = '';
@@ -308,15 +368,85 @@
     if (!Array.isArray(entries)) return [];
     return entries
       .filter((item) => item && typeof item === 'object')
-      .map((item, idx) => ({
-        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `app-${idx + 1}`,
-        company: typeof item.company === 'string' ? item.company : '',
-        role: typeof item.role === 'string' ? item.role : '',
-        url: typeof item.url === 'string' ? item.url : '',
-        profileName: typeof item.profileName === 'string' ? item.profileName : 'Default',
-        status: APPLICATION_STATUSES.includes(item.status) ? item.status : 'Applied',
-        appliedAt: typeof item.appliedAt === 'string' ? item.appliedAt : new Date().toISOString()
-      }));
+      .map((item, idx) => {
+        const status = APPLICATION_STATUSES.includes(item.status) ? item.status : 'Applied';
+        const appliedAt =
+          typeof item.appliedAt === 'string' && item.appliedAt.trim()
+            ? item.appliedAt.trim()
+            : new Date().toISOString();
+        const stageHistory = Array.isArray(item.stageHistory)
+          ? item.stageHistory
+              .filter((st) => st && typeof st === 'object' && APPLICATION_STATUSES.includes(st.status))
+              .map((st) => ({
+                status: st.status,
+                at: typeof st.at === 'string' && st.at.trim() ? st.at.trim() : appliedAt
+              }))
+          : [{ status, at: appliedAt }];
+        return {
+          id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `app-${idx + 1}`,
+          company: typeof item.company === 'string' ? item.company : '',
+          role: typeof item.role === 'string' ? item.role : '',
+          url: typeof item.url === 'string' ? item.url : '',
+          profileName: typeof item.profileName === 'string' ? item.profileName : 'Default',
+          status,
+          appliedAt,
+          followUpDate: typeof item.followUpDate === 'string' ? item.followUpDate.trim() : '',
+          notes: typeof item.notes === 'string' ? item.notes : '',
+          stageHistory: stageHistory.length > 0 ? stageHistory : [{ status, at: appliedAt }]
+        };
+      });
+  }
+
+  function normalizeJobUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    try {
+      const u = new URL(raw);
+      return `${u.origin}${u.pathname}`.replace(/\/+$/, '').toLowerCase();
+    } catch {
+      return raw.toLowerCase().replace(/\/+$/, '');
+    }
+  }
+
+  function findDuplicateApplications(entries, query) {
+    const q = query && typeof query === 'object' ? query : {};
+    const normUrl = normalizeJobUrl(q.url);
+    const cleanCompany = String(q.company || '').trim().toLowerCase();
+    const cleanRole = String(q.role || '').trim().toLowerCase();
+    return (entries || []).filter((item) => {
+      const itemUrl = normalizeJobUrl(item.url);
+      if (normUrl && itemUrl && itemUrl === normUrl) return true;
+      const itemComp = String(item.company || '').trim().toLowerCase();
+      if (!cleanCompany || !itemComp || itemComp !== cleanCompany) return false;
+      const itemRole = String(item.role || '').trim().toLowerCase();
+      return !cleanRole || !itemRole || itemRole === cleanRole;
+    });
+  }
+
+  function computeAppliedStats(entries, todayIso) {
+    const list = Array.isArray(entries) ? entries : [];
+    const today = typeof todayIso === 'string' && todayIso ? todayIso : new Date().toISOString().slice(0, 10);
+    const nowMs = new Date(`${today}T00:00:00Z`).getTime() || Date.now();
+    const weekAgoMs = nowMs - 7 * 86400000;
+    let last7Days = 0;
+    let interviews = 0;
+    let offers = 0;
+    let dueFollowUps = 0;
+    list.forEach((item) => {
+      const st = item.status || 'Applied';
+      if (st === 'Interview') interviews += 1;
+      if (st === 'Offer') offers += 1;
+      const appDateMs = Date.parse(item.appliedAt || '');
+      if (!Number.isNaN(appDateMs) && appDateMs >= weekAgoMs) {
+        last7Days += 1;
+      }
+      if (item.followUpDate && item.followUpDate <= today && st !== 'Rejected' && st !== 'Offer') {
+        dueFollowUps += 1;
+      }
+    });
+    const total = list.length;
+    const responseRatePct = total > 0 ? Math.round(((interviews + offers) / total) * 100) : 0;
+    return { total, last7Days, interviews, offers, dueFollowUps, responseRatePct };
   }
 
   function normalizeContextObj(raw) {
@@ -635,8 +765,20 @@
     const src = raw && typeof raw === 'object' ? raw : {};
     const autoClearAllowed = [0, 15, 30, 60];
     const clearSec = Number(src.autoClearClipboardSec);
+    const autoLockAllowed = [0, 1, 5, 15, 30];
+    const lockMin = Number(src.autoLockTimeoutMin);
+    const uiScaleAllowed = ['compact', 'default', 'comfortable'];
+    const uiScale = uiScaleAllowed.includes(src.uiScale) ? src.uiScale : 'default';
+    const toastModes = ['full', 'generic', 'off'];
+    const copyToastMode = toastModes.includes(src.copyToastMode)
+      ? src.copyToastMode
+      : src.redactCopyToasts
+        ? 'generic'
+        : 'full';
     const defaultView =
       src.defaultView === 'edit' || src.defaultView === 'applied' ? src.defaultView : 'index';
+    const rawCategory = String(src.defaultCategory || '').trim();
+    const defaultCategory = VALID_DEFAULT_CATEGORIES.has(rawCategory) ? rawCategory : 'all';
     const privacyBlurFields = Array.isArray(src.privacyBlurFields)
       ? Array.from(
           new Set(
@@ -654,15 +796,61 @@
     return {
       privacyBlur: Boolean(src.privacyBlur),
       privacyBlurFields,
+      blockBlurredCopy: Boolean(src.blockBlurredCopy),
+      blurOnOpen: Boolean(src.blurOnOpen),
+      autoLockTimeoutMin: autoLockAllowed.includes(lockMin) ? lockMin : 0,
+      copyToastMode,
+      redactCopyToasts: copyToastMode === 'generic',
       autoClearClipboardSec: autoClearAllowed.includes(clearSec) ? clearSec : 0,
       skipSensitiveAutofill: Boolean(src.skipSensitiveAutofill),
       enableContextMenu: src.enableContextMenu === undefined ? true : Boolean(src.enableContextMenu),
+      contextMenuFields: Array.isArray(src.contextMenuFields)
+        ? Array.from(
+            new Set(src.contextMenuFields.map((v) => String(v || '').trim()).filter((id) => VALID_CONTEXT_MENU_IDS.has(id)))
+          )
+        : [...DEFAULT_CONTEXT_MENU_FIELDS],
       defaultView,
+      defaultCategory,
+      uiScale,
+      showCategoryBar: src.showCategoryBar === undefined ? true : Boolean(src.showCategoryBar),
+      openContextOnStart: Boolean(src.openContextOnStart),
       wideView: Boolean(src.wideView),
       compactDensity: Boolean(src.compactDensity),
       showShortcutBadges: src.showShortcutBadges === undefined ? true : Boolean(src.showShortcutBadges),
+      expandMultilineByDefault: Boolean(src.expandMultilineByDefault),
+      hideEmptyFields: Boolean(src.hideEmptyFields),
+      trimCopiedText: src.trimCopiedText === undefined ? true : Boolean(src.trimCopiedText),
+      singleLineCopy: Boolean(src.singleLineCopy),
+      enableNumberShortcuts: src.enableNumberShortcuts === undefined ? true : Boolean(src.enableNumberShortcuts),
       autofillOverwrite: Boolean(src.autofillOverwrite),
-      autofillPrompts: src.autofillPrompts === undefined ? true : Boolean(src.autofillPrompts)
+      autofillPrompts: src.autofillPrompts === undefined ? true : Boolean(src.autofillPrompts),
+      confirmOverwriteFill: Boolean(src.confirmOverwriteFill),
+      closePopupAfterFill: Boolean(src.closePopupAfterFill),
+      autoLogOnFill: Boolean(src.autoLogOnFill),
+      respectBlurOnAutofill: Boolean(src.respectBlurOnAutofill),
+      skipExperienceAutofill: Boolean(src.skipExperienceAutofill),
+      autofillMappings: Array.isArray(src.autofillMappings)
+        ? src.autofillMappings
+            .filter((m) => m && typeof m === 'object')
+            .map((m, i) => ({
+              id: typeof m.id === 'string' && m.id.trim() ? m.id.trim() : `map-${i + 1}`,
+              pattern: typeof m.pattern === 'string' ? m.pattern.trim() : '',
+              value: typeof m.value === 'string' ? m.value : ''
+            }))
+            .filter((m) => m.pattern && m.value)
+        : [],
+      domainProfileRules: Array.isArray(src.domainProfileRules)
+        ? src.domainProfileRules
+            .filter((r) => r && typeof r === 'object')
+            .map((r, i) => ({
+              id: typeof r.id === 'string' && r.id.trim() ? r.id.trim() : `dom-${i + 1}`,
+              hostPattern: typeof r.hostPattern === 'string' ? r.hostPattern.trim().toLowerCase() : '',
+              profileId: typeof r.profileId === 'string' ? r.profileId.trim() : ''
+            }))
+            .filter((r) => r.hostPattern && r.profileId)
+        : [],
+      autoSwitchProfileByDomain:
+        src.autoSwitchProfileByDomain === undefined ? true : Boolean(src.autoSwitchProfileByDomain)
     };
   }
 
@@ -759,6 +947,55 @@
       null,
       2
     );
+  }
+
+  function serializePublicExport(profile, blurFieldsInput) {
+    const clean = Core.normalizeProfile(profile);
+    const hideSet = new Set(Array.isArray(blurFieldsInput) ? blurFieldsInput : DEFAULT_BLUR_FIELDS);
+    if (hideSet.has('personal.title')) clean.personal.title = '';
+    if (hideSet.has('personal.name')) {
+      clean.personal.firstName = '';
+      clean.personal.middleName = '';
+      clean.personal.lastName = '';
+      clean.personal.suffix = '';
+      clean.personal.fullName = '';
+    }
+    if (hideSet.has('personal.email')) clean.personal.email = '';
+    if (hideSet.has('personal.mobile')) clean.personal.mobile = '';
+    if (hideSet.has('personal.dob')) clean.personal.dob = '';
+    if (hideSet.has('personal.address')) clean.personal.address = '';
+    if (hideSet.has('personal.city')) clean.personal.city = '';
+    if (hideSet.has('personal.state')) clean.personal.state = '';
+    if (hideSet.has('personal.postalCode')) clean.personal.postalCode = '';
+    if (hideSet.has('personal.country')) clean.personal.country = '';
+    ['tenth', 'twelfth', 'college', ...(clean.education.custom || []).map((_, idx) => idx)].forEach((slot) => {
+      const edu = typeof slot === 'number' ? clean.education.custom[slot] : clean.education[slot];
+      if (!edu) return;
+      if (hideSet.has('edu.institution')) edu.institution = '';
+      if (hideSet.has('edu.location')) edu.location = '';
+      if (hideSet.has('edu.degree')) {
+        edu.degree = '';
+        edu.branch = '';
+      }
+      if (hideSet.has('edu.dates')) {
+        edu.joiningDate = '';
+        edu.passingDate = '';
+      }
+      if (hideSet.has('edu.score')) edu.score = '';
+      if (hideSet.has('edu.subjectMarks')) edu.subjectMarks = '';
+    });
+    if (hideSet.has('cert.credentialId')) {
+      clean.certifications.forEach((c) => {
+        c.credentialId = '';
+      });
+    }
+    if (hideSet.has('custom.fields')) {
+      clean.customFields = [];
+    }
+    if (hideSet.has('custom.sections')) {
+      clean.extraSections = [];
+    }
+    return serializeExport(clean);
   }
 
   function serializeTemplateJson() {
@@ -1234,7 +1471,7 @@
   }
 
   function serializeAppliedLogToCsv(entries) {
-    const rows = [['Company', 'Role', 'Status', 'Profile', 'URL', 'Applied At']];
+    const rows = [['Company', 'Role', 'Status', 'Profile', 'URL', 'Applied At', 'Follow Up', 'Notes']];
     (entries || []).forEach((item) => {
       rows.push([
         item.company || '',
@@ -1242,7 +1479,9 @@
         item.status || 'Applied',
         item.profileName || '',
         item.url || '',
-        item.appliedAt || ''
+        item.appliedAt || '',
+        item.followUpDate || '',
+        item.notes || ''
       ]);
     });
     return `\uFEFF${rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n')}`;
@@ -1261,6 +1500,7 @@
     PRIVACY_KEY_VERIFIER_KEY,
     PRIVACY_BLUR_GROUPS,
     PRIVACY_BLUR_OPTIONS,
+    CONTEXT_MENU_OPTIONS,
     DEFAULT_SETTINGS,
     APPLICATION_STATUSES,
     MAX_IMPORT_BYTES,
@@ -1289,11 +1529,15 @@
     saveDateFormat,
     loadAppliedLog,
     saveAppliedLog,
+    computeAppliedStats,
+    normalizeJobUrl,
+    findDuplicateApplications,
     serializeAppliedLogToCsv,
     parseImportedJson,
     parseImportedCsv,
     parseImportedFile,
     serializeExport,
+    serializePublicExport,
     serializeTemplateJson,
     serializeEncryptedExport,
     isEncryptedJson,

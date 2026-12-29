@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 
 const Core = require('../src/schema.js');
 const Storage = require('../src/storage.js');
+const Autofill = require('../src/autofill.js');
 
 test('createEmptyProfile builds empty valid profile and produces empty index', () => {
   const empty = Core.createEmptyProfile();
@@ -991,17 +992,40 @@ test('Storage loadSettings and saveSettings validate and persist all privacy and
         'custom.sections',
         'applied.url'
       ],
+      blockBlurredCopy: true,
+      blurOnOpen: true,
+      autoLockTimeoutMin: 15,
+      copyToastMode: 'off',
       autoClearClipboardSec: 30,
       skipSensitiveAutofill: true,
       enableContextMenu: false,
       defaultView: 'applied',
+      defaultCategory: 'links',
+      uiScale: 'comfortable',
+      showCategoryBar: false,
+      openContextOnStart: true,
       wideView: true,
       compactDensity: true,
       showShortcutBadges: false,
+      expandMultilineByDefault: true,
+      hideEmptyFields: true,
+      trimCopiedText: false,
+      singleLineCopy: true,
+      enableNumberShortcuts: false,
       autofillOverwrite: true,
-      autofillPrompts: false
+      autofillPrompts: false,
+      confirmOverwriteFill: true,
+      closePopupAfterFill: true,
+      autoLogOnFill: true,
+      respectBlurOnAutofill: true,
+      skipExperienceAutofill: true
     });
     assert.equal(saved.privacyBlur, true);
+    assert.equal(saved.blockBlurredCopy, true);
+    assert.equal(saved.blurOnOpen, true);
+    assert.equal(saved.autoLockTimeoutMin, 15);
+    assert.equal(saved.copyToastMode, 'off');
+    assert.equal(saved.redactCopyToasts, false);
     assert.deepEqual(saved.privacyBlurFields, [
       'personal.name',
       'personal.email',
@@ -1021,17 +1045,44 @@ test('Storage loadSettings and saveSettings validate and persist all privacy and
     assert.equal(saved.skipSensitiveAutofill, true);
     assert.equal(saved.enableContextMenu, false);
     assert.equal(saved.defaultView, 'applied');
+    assert.equal(saved.defaultCategory, 'links');
+    assert.equal(saved.uiScale, 'comfortable');
+    assert.equal(saved.showCategoryBar, false);
+    assert.equal(saved.openContextOnStart, true);
+    assert.equal(saved.expandMultilineByDefault, true);
+    assert.equal(saved.hideEmptyFields, true);
+    assert.equal(saved.trimCopiedText, false);
+    assert.equal(saved.singleLineCopy, true);
+    assert.equal(saved.enableNumberShortcuts, false);
     assert.equal(saved.autofillOverwrite, true);
     assert.equal(saved.autofillPrompts, false);
+    assert.equal(saved.confirmOverwriteFill, true);
+    assert.equal(saved.closePopupAfterFill, true);
+    assert.equal(saved.autoLogOnFill, true);
+    assert.equal(saved.respectBlurOnAutofill, true);
+    assert.equal(saved.skipExperienceAutofill, true);
 
-    // Invalid / unknown blur fields filter out and legacy coarse aliases upgrade cleanly
+    // Invalid / unknown blur fields & categories filter out cleanly
     const sanitized = await Storage.saveSettings({
       autoClearClipboardSec: 999,
+      autoLockTimeoutMin: 999,
       defaultView: 'evil',
+      defaultCategory: 'nonexistent',
+      copyToastMode: 'invalid',
+      uiScale: 'huge',
       privacyBlurFields: ['email', 'personal.email', 'notARealCategory', 'credIds', 'applied.url']
     });
     assert.equal(sanitized.autoClearClipboardSec, 0);
+    assert.equal(sanitized.autoLockTimeoutMin, 0);
     assert.equal(sanitized.defaultView, 'index');
+    assert.equal(sanitized.defaultCategory, 'all');
+    assert.equal(sanitized.copyToastMode, 'full');
+    assert.equal(sanitized.uiScale, 'default');
+
+    // Legacy redactCopyToasts boolean maps cleanly to generic copyToastMode
+    const legacyToast = await Storage.saveSettings({ redactCopyToasts: true });
+    assert.equal(legacyToast.copyToastMode, 'generic');
+    assert.equal(legacyToast.redactCopyToasts, true);
     assert.deepEqual(sanitized.privacyBlurFields, ['personal.email', 'cert.credentialId', 'applied.url']);
     assert.equal(Storage.PRIVACY_BLUR_GROUPS.length, 11);
     assert.ok(Storage.PRIVACY_BLUR_OPTIONS.length >= 50);
@@ -1070,4 +1121,86 @@ test('Privacy Key PBKDF2 verifier validates standalone keys and App Lock passphr
   } finally {
     globalThis.localStorage = prevStorage;
   }
+});
+
+test('Offline workflow features: variants, counters, custom autofill mappings, job detection, stats, duplicates, and public export', async () => {
+  // 1. Answer variants & word/char counters
+  const sample = Core.createSampleProfile();
+  assert.ok(Array.isArray(sample.prompts.variants) && sample.prompts.variants.length >= 2);
+  const idx = Core.buildUniversalIndex(sample, { company: 'Stripe', role: 'Backend Engineer' });
+  const promptsCard = idx.find((e) => e.id === 'prompts.card');
+  assert.ok(promptsCard && Array.isArray(promptsCard.variants) && promptsCard.variants.length >= 2);
+  assert.ok(promptsCard.variants[0].value.includes('Stripe'));
+  assert.deepEqual(Core.countWordsAndChars('hello world'), { chars: 11, words: 2 });
+
+  // 2. Public sanitized export strips blurred fields cleanly
+  const pubJson = Storage.serializePublicExport(sample, ['personal.email', 'personal.mobile', 'edu.score', 'cert.credentialId']);
+  const pubParsed = JSON.parse(pubJson);
+  assert.equal(pubParsed.profile.personal.email, '');
+  assert.equal(pubParsed.profile.personal.mobile, '');
+  assert.equal(pubParsed.profile.education.college.score, '');
+  assert.equal(pubParsed.profile.certifications[0].credentialId, '');
+  assert.ok(pubParsed.profile.skills.languages.length > 0);
+
+  // 3. Applied tracker stats, duplicate detection & stage history normalization
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+  try {
+    const savedLog = await Storage.saveAppliedLog([
+      {
+        id: 'app-1',
+        company: 'Google',
+        role: 'SWE',
+        url: 'https://careers.google.com/jobs/123?utm_source=linkedin',
+        status: 'Interview',
+        appliedAt: new Date().toISOString(),
+        followUpDate: '2026-01-01',
+        stageHistory: [
+          { status: 'Applied', at: '2026-01-01T00:00:00.000Z' },
+          { status: 'Interview', at: '2026-01-03T00:00:00.000Z' }
+        ]
+      }
+    ]);
+    assert.equal(savedLog[0].stageHistory.length, 2);
+    const dups = Storage.findDuplicateApplications(savedLog, {
+      url: 'https://careers.google.com/jobs/123/'
+    });
+    assert.equal(dups.length, 1);
+    const stats = Storage.computeAppliedStats(savedLog);
+    assert.equal(stats.total, 1);
+    assert.equal(stats.interviews, 1);
+    assert.equal(stats.responseRatePct, 100);
+    assert.equal(stats.dueFollowUps, 1);
+
+    // 4. Autofill mappings & domain profile rules & contextMenuFields validate cleanly
+    const cfg = await Storage.saveSettings({
+      autofillMappings: [
+        { pattern: 'work authorization', value: 'Authorized' },
+        { pattern: '', value: 'ignored' }
+      ],
+      domainProfileRules: [{ hostPattern: 'GreenHouse.io', profileId: 'prof-2' }],
+      contextMenuFields: ['email', 'linkedin', 'bogus']
+    });
+    assert.equal(cfg.autofillMappings.length, 1);
+    assert.equal(cfg.domainProfileRules[0].hostPattern, 'greenhouse.io');
+    assert.deepEqual(cfg.contextMenuFields, ['email', 'linkedin']);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 5. Offline DOM job extraction from title & ATS tags
+  const extracted = Autofill.extractJobInfoFromTab(
+    {
+      title: 'Staff Engineer at Acme Corp | Greenhouse',
+      querySelector: () => null
+    },
+    'https://boards.greenhouse.io/acmecorp/jobs/999'
+  );
+  assert.equal(extracted.role, 'Staff Engineer');
+  assert.equal(extracted.company, 'Acme Corp');
 });

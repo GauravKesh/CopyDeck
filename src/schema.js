@@ -203,7 +203,8 @@
       prompts: {
         whyJoin: '',
         strengths: '',
-        customPrompts: []
+        customPrompts: [],
+        variants: []
       },
       customFields: [],
       sectionCustomFields: createEmptySectionCustomFields(),
@@ -333,6 +334,22 @@
           id: 'prm-1',
           title: 'Notice Period',
           answer: '30 days (negotiable)'
+        }
+      ],
+      variants: [
+        {
+          id: 'var-1',
+          target: 'whyJoin',
+          label: 'Startup / High Ownership',
+          answer:
+            'I am excited to join {company} as a {role} where small teams move fast, own systems end-to-end, and ship directly to users.'
+        },
+        {
+          id: 'var-2',
+          target: 'whyJoin',
+          label: 'Enterprise / Scale',
+          answer:
+            'I want to join {company} as a {role} to contribute {topSkills} expertise toward reliable, high-throughput platforms serving global customers.'
         }
       ]
     };
@@ -650,6 +667,16 @@
               title: str(item.title),
               answer: str(item.answer)
             }))
+        : [],
+      variants: Array.isArray(pr.variants)
+        ? pr.variants
+            .filter((item) => item && typeof item === 'object')
+            .map((item, idx) => ({
+              id: cleanId(item.id, 'var', idx),
+              target: item.target === 'strengths' ? 'strengths' : 'whyJoin',
+              label: str(item.label),
+              answer: str(item.answer)
+            }))
         : []
     };
 
@@ -954,6 +981,7 @@
         label,
         title: opts.title ? str(opts.title).trim() : '',
         subItems,
+        variants: Array.isArray(opts.variants) ? opts.variants : null,
         value: trimmed,
         rawValue: str(rawValue).trim(),
         isTemplate: Boolean(opts.isTemplate),
@@ -1454,6 +1482,14 @@
         value: applyTemplate(item.raw, context, profile)
       }))
     );
+    const resolvedVariants = (profile.prompts.variants || [])
+      .filter((v) => str(v.label).trim() && str(v.answer).trim())
+      .map((v) => ({
+        id: v.id,
+        target: v.target === 'strengths' ? 'strengths' : 'whyJoin',
+        label: v.label.trim(),
+        value: applyTemplate(v.answer, context, profile)
+      }));
     if (promptSubItems.length > 0) {
       pushEntry(
         'prompts.card',
@@ -1464,7 +1500,10 @@
         {
           title: 'Why Join, Strengths & Q&A',
           subItems: promptSubItems,
-          isTemplate: hasPromptTemplate
+          variants: resolvedVariants,
+          isTemplate:
+            hasPromptTemplate ||
+            (profile.prompts.variants || []).some((v) => TEMPLATE_VAR_RE.test(v.answer))
         }
       );
     }
@@ -1657,6 +1696,9 @@
     profile.prompts.customPrompts = profile.prompts.customPrompts.filter((item) =>
       hasNonEmptyField(item)
     );
+    profile.prompts.variants = (profile.prompts.variants || []).filter((item) =>
+      hasNonEmptyField(item)
+    );
     profile.customFields = profile.customFields.filter((item) => hasNonEmptyField(item));
     for (const key of SECTION_CUSTOM_KEYS) {
       profile.sectionCustomFields[key] = profile.sectionCustomFields[key].filter((item) =>
@@ -1672,6 +1714,13 @@
     return profile;
   }
 
+  function countWordsAndChars(text) {
+    const raw = str(text);
+    const trimmed = raw.trim();
+    const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    return { chars: raw.length, words };
+  }
+
   return {
     SCHEMA_VERSION,
     CATEGORIES,
@@ -1679,6 +1728,7 @@
     DATE_FORMATS,
     SECTION_CUSTOM_KEYS,
     humanizeKey,
+    countWordsAndChars,
     createEmptyProfile,
     createTemplateProfile,
     createSampleProfile,
