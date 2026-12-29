@@ -36,7 +36,7 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 
 ## Screenshots
 
-### Full-Page Expanded Grid View (Universal Index)
+### Full-Page Expanded Grid View (Universal Index & Privacy Blur)
 ![CopyDeck Full-Page Expanded Grid View](docs/screenshots/full-grid-index.jpg)
 
 ### Compact Chrome Popup (One-Click Copy)
@@ -45,8 +45,18 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 ### Full-Tab Profile Editor
 ![CopyDeck Profile Editor](docs/screenshots/edit-profile.jpg)
 
-### Applied Jobs Tracker
-![CopyDeck Applied Jobs Tracker](docs/screenshots/applied-tracker.png)
+### Applied Jobs Tracker & Analytics
+![CopyDeck Applied Jobs Tracker](docs/screenshots/applied-tracker.jpg)
+
+### Command Palette (`Cmd/Ctrl + K`)
+![CopyDeck Command Palette](docs/screenshots/command-palette.jpg)
+
+### Settings — Light & Dark Themes
+![CopyDeck Settings Light Mode](docs/screenshots/settings-light.jpg)
+![CopyDeck Settings Dark Mode](docs/screenshots/settings-dark.jpg)
+
+### App Lock (At-Rest Encryption)
+![CopyDeck App Lock Screen](docs/screenshots/app-lock.png)
 
 ---
 
