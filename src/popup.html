@@ -91,6 +91,39 @@
         <button
           type="button"
           class="icon-btn"
+          id="privacyBlurBtn"
+          title="Privacy Blur (hide phone, email, DOB, address, scores)"
+          aria-label="Toggle privacy blur"
+          aria-pressed="false"
+        >
+          <svg class="icon-svg icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <svg class="icon-svg icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+            <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+            <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+            <line x1="2" x2="22" y1="2" y2="22"></line>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="lockAppBtn"
+          title="App Lock (At-Rest Encryption)"
+          aria-label="App Lock settings or lock now"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
           id="themeToggleBtn"
           title="Switch light / dark theme"
           aria-label="Switch light or dark theme"
@@ -129,6 +162,19 @@
           </svg>
           <svg class="icon-svg icon-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"></path>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="openSettingsBtn"
+          title="Settings &amp; Privacy"
+          aria-label="Open Settings and Privacy"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
           </svg>
         </button>
       </div>
@@ -332,6 +378,9 @@
                 </button>
                 <button type="button" class="more-menu-item" id="moreCopyJsonBtn" role="menuitem">
                   Copy Profile JSON
+                </button>
+                <button type="button" class="more-menu-item" id="moreCopyEncryptedJsonBtn" role="menuitem">
+                  Copy Encrypted JSON
                 </button>
                 <button type="button" class="more-menu-item" id="moreCopyTemplateJsonBtn" role="menuitem">
                   Copy Empty JSON Template
@@ -686,7 +735,7 @@
           <div class="field">
             <label for="prompts_whyJoin">
               Why I Want to Join
-              <span class="hint">(Supports <code>{company}</code> and <code>{role}</code>)</span>
+              <span class="hint">(Supports <code>{company}</code>, <code>{role}</code>, <code>{today}</code>, <code>{fullName}</code>, <code>{university}</code>, <code>{cgpa}</code>, <code>{topSkills}</code>)</span>
             </label>
             <textarea
               id="prompts_whyJoin"
@@ -706,14 +755,17 @@
           <div id="secCustom_prompts" class="repeatable-list"></div>
         </section>
 
-        <!-- 10. Custom Fields -->
+        <!-- 10. Custom Fields & Sections -->
         <section class="form-section" id="sec-custom">
           <div class="section-header">
-            <h2>Custom Fields</h2>
-            <button type="button" class="btn btn-sm btn-secondary" id="addCustomFieldBtn">+ Add Field</button>
+            <h2>Custom Fields &amp; Sections</h2>
+            <div class="section-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="addCustomFieldBtn">+ Add Field</button>
+              <button type="button" class="btn btn-sm btn-primary" id="addCustomSectionBtn">+ Custom Section</button>
+            </div>
           </div>
           <p class="section-hint">
-            Notice Period, Expected CTC, Work Authorization, or anything else forms ask.
+            Add standalone custom fields (Notice Period, Expected CTC) or create your own custom sections (Hackathons, Publications, References).
           </p>
           <div id="customFieldsList" class="repeatable-list"></div>
           <div id="extraSectionsList" class="repeatable-list"></div>
@@ -730,6 +782,7 @@
           <div class="backup-actions">
             <button type="button" class="btn btn-secondary hidden" id="backupUploadResumeBtn" disabled aria-hidden="true">Upload Resume (.pdf / .docx / .txt)</button>
             <button type="button" class="btn btn-secondary" id="copyJsonBtn">Copy JSON</button>
+            <button type="button" class="btn btn-secondary" id="copyEncryptedJsonBtn">Copy Encrypted JSON</button>
             <button type="button" class="btn btn-secondary" id="copyTemplateJsonBtn">Copy Empty JSON</button>
             <button type="button" class="btn btn-secondary" id="templateJsonBtn">Empty JSON Template</button>
             <button type="button" class="btn btn-secondary" id="templateCsvBtn">Empty Excel / CSV Template</button>
@@ -760,6 +813,18 @@
             </label>
             <button type="button" class="btn btn-secondary" id="loadSampleBtn">Load Sample</button>
             <button type="button" class="btn btn-danger" id="clearAllBtn">Clear All</button>
+          </div>
+          <div class="security-lock-card">
+            <div class="security-lock-info">
+              <span class="security-lock-title">App Lock (At-Rest Encryption)</span>
+              <span class="security-lock-badge" id="appLockStatusBadge">Disabled</span>
+            </div>
+            <div class="backup-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="enableAppLockBtn">Enable App Lock</button>
+              <button type="button" class="btn btn-sm btn-secondary hidden" id="changeAppLockBtn">Change PIN</button>
+              <button type="button" class="btn btn-sm btn-secondary hidden" id="lockNowBtn">Lock Now</button>
+              <button type="button" class="btn btn-sm btn-danger hidden" id="disableAppLockBtn">Disable Lock</button>
+            </div>
           </div>
         </section>
       </form>
@@ -857,6 +922,280 @@
       accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
       hidden
     />
+    <main class="view-pane settings-view" id="settingsView" aria-labelledby="settingsTitle">
+      <div class="settings-header">
+        <div>
+          <h2 class="settings-title" id="settingsTitle">Settings</h2>
+          <p class="settings-subtitle">Privacy, security, appearance, and autofill preferences</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="closeSettingsBtn">Done</button>
+      </div>
+
+      <div class="settings-body">
+        <div class="settings-layout">
+          <aside class="settings-sidebar" aria-label="Settings categories">
+            <div class="settings-sidebar-title">Categories</div>
+            <nav class="settings-nav" id="settingsNav" role="tablist" aria-orientation="vertical">
+              <button
+                type="button"
+                class="settings-nav-item active"
+                role="tab"
+                aria-selected="true"
+                data-settings-tab="privacy"
+              >
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>Privacy &amp; Security</span>
+              </button>
+              <button
+                type="button"
+                class="settings-nav-item"
+                role="tab"
+                aria-selected="false"
+                data-settings-tab="appearance"
+              >
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                </svg>
+                <span>Appearance &amp; Display</span>
+              </button>
+              <button
+                type="button"
+                class="settings-nav-item"
+                role="tab"
+                aria-selected="false"
+                data-settings-tab="autofill"
+              >
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path>
+                </svg>
+                <span>Autofill Behavior</span>
+              </button>
+            </nav>
+          </aside>
+
+          <div class="settings-main">
+            <section class="settings-group settings-panel active" data-settings-panel="privacy" role="tabpanel">
+              <h3 class="settings-group-title">Privacy &amp; Security</h3>
+          <div class="settings-card">
+            <div class="settings-row settings-row-stack">
+              <div class="settings-row-top">
+                <div class="settings-row-text">
+                  <span class="settings-label">App Lock (At-Rest Encryption)</span>
+                  <span class="settings-desc">Encrypt all local profiles, history, and context with AES-256-GCM</span>
+                </div>
+                <span class="security-lock-badge" id="settingsLockBadge">Disabled</span>
+              </div>
+              <div class="backup-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="settingsEnableLockBtn">Enable App Lock</button>
+                <button type="button" class="btn btn-sm btn-secondary hidden" id="settingsChangeLockBtn">Change PIN</button>
+                <button type="button" class="btn btn-sm btn-secondary hidden" id="settingsLockNowBtn">Lock Now</button>
+                <button type="button" class="btn btn-sm btn-danger hidden" id="settingsDisableLockBtn">Disable Lock</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <span class="settings-label">Privacy Blur (Screen-Share Safe)</span>
+                <span class="settings-desc">Hides &amp; locks chosen fields — key required to turn off or unblur</span>
+              </div>
+              <div class="settings-row-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="settingsPrivacyKeyBtn">Privacy Key</button>
+                <label class="toggle-switch" for="set_privacyBlur" aria-label="Toggle Privacy Blur">
+                  <input type="checkbox" id="set_privacyBlur" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="settings-row settings-row-stack">
+              <div class="settings-row-top">
+                <div class="settings-row-text">
+                  <span class="settings-label">What to Blur &amp; Lock</span>
+                  <span class="settings-desc">Pick any field or section to hide &amp; edit-lock when Privacy Blur is ON</span>
+                </div>
+                <div class="blur-bulk-actions">
+                  <button type="button" class="blur-bulk-btn" id="blurSelectAllBtn">All</button>
+                  <button type="button" class="blur-bulk-btn" id="blurDefaultsBtn">Defaults</button>
+                  <button type="button" class="blur-bulk-btn" id="blurSelectNoneBtn">None</button>
+                </div>
+              </div>
+              <div class="blur-chips-grid" id="privacyBlurChips"></div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_autoClearClipboardSec">Auto-Clear Clipboard</label>
+                <span class="settings-desc">Automatically wipe copied values after a timeout</span>
+              </div>
+              <select id="set_autoClearClipboardSec" class="settings-select">
+                <option value="0">Never</option>
+                <option value="15">15 sec</option>
+                <option value="30">30 sec</option>
+                <option value="60">60 sec</option>
+              </select>
+            </div>
+
+            <label class="settings-row" for="set_skipSensitiveAutofill">
+              <div class="settings-row-text">
+                <span class="settings-label">Skip Sensitive Fields on Fill</span>
+                <span class="settings-desc">Do not auto-fill phone, DOB, or address during 1-click Fill</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_skipSensitiveAutofill" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_enableContextMenu">
+              <div class="settings-row-text">
+                <span class="settings-label">Right-Click Paste Menu</span>
+                <span class="settings-desc">Show "CopyDeck — Paste Field" inside webpage text boxes</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_enableContextMenu" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+              </div>
+            </section>
+
+            <section class="settings-group settings-panel hidden" data-settings-panel="appearance" role="tabpanel">
+              <h3 class="settings-group-title">Appearance &amp; Display</h3>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_theme">Theme</label>
+                <span class="settings-desc">Match OS appearance or force Light / Dark</span>
+              </div>
+              <select id="set_theme" class="settings-select">
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_defaultView">Default Tab on Open</label>
+                <span class="settings-desc">Choose which tab opens first</span>
+              </div>
+              <select id="set_defaultView" class="settings-select">
+                <option value="index">Universal Index</option>
+                <option value="edit">Edit Data</option>
+                <option value="applied">Applied Tracker</option>
+              </select>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <label class="settings-label" for="set_dateFormat">Date Format</label>
+                <span class="settings-desc">Format applied to DOB, Education, Experience, and Dates</span>
+              </div>
+              <select id="set_dateFormat" class="settings-select">
+                <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+                <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+                <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+                <option value="full">Full (01 Aug 2019)</option>
+              </select>
+            </div>
+
+            <label class="settings-row" for="set_compactDensity">
+              <div class="settings-row-text">
+                <span class="settings-label">Compact Card Density</span>
+                <span class="settings-desc">Tighter spacing to fit more cards on screen</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_compactDensity" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_showShortcutBadges">
+              <div class="settings-row-text">
+                <span class="settings-label">Show Number Badges (1–9)</span>
+                <span class="settings-desc">Display keyboard quick-copy numbers on Index cards</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_showShortcutBadges" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_wideView">
+              <div class="settings-row-text">
+                <span class="settings-label">Expanded Grid in Full Tab</span>
+                <span class="settings-desc">Spread cards across columns in full-tab mode (?full=1)</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_wideView" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+              </div>
+            </section>
+
+            <section class="settings-group settings-panel hidden" data-settings-panel="autofill" role="tabpanel">
+              <h3 class="settings-group-title">Autofill Behavior</h3>
+          <div class="settings-card">
+            <label class="settings-row" for="set_autofillPrompts">
+              <div class="settings-row-text">
+                <span class="settings-label">Autofill Prompt Answers</span>
+                <span class="settings-desc">Include "Why I Want to Join" &amp; "What I'm Good At" during Fill</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_autofillPrompts" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_autofillOverwrite">
+              <div class="settings-row-text">
+                <span class="settings-label">Overwrite Filled Inputs</span>
+                <span class="settings-desc">Replace existing values already typed inside webpage forms</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_autofillOverwrite" />
+                <span class="toggle-slider"></span>
+              </span>
+                </label>
+              </div>
+            </section>
+
+            <div class="settings-footer">
+              <button type="button" class="btn btn-sm btn-danger" id="resetSettingsBtn">
+                Reset Preferences to Defaults
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div class="lock-overlay hidden" id="lockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockOverlayTitle">
+      <div class="lock-card">
+        <img src="../icons/icon48.png" alt="" class="lock-icon" width="38" height="38" />
+        <h2 class="lock-title" id="lockOverlayTitle">CopyDeck Locked</h2>
+        <p class="lock-subtitle">Enter your passphrase or PIN to decrypt your local vault.</p>
+        <form id="unlockVaultForm" class="lock-form">
+          <input
+            type="password"
+            id="unlockPassInput"
+            class="app-dialog-input"
+            placeholder="Passphrase / PIN"
+            autocomplete="current-password"
+            required
+          />
+          <div class="json-editor-error hidden" id="unlockError" role="alert"></div>
+          <button type="submit" class="btn btn-primary lock-submit-btn" id="unlockSubmitBtn">
+            Unlock Vault
+          </button>
+        </form>
+      </div>
+    </div>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
 

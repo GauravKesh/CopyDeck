@@ -56,8 +56,8 @@ function resolveMenuValue(key, profile, context, dateFormat) {
     tenthScore: (profile.education.tenth.score || '').trim(),
     twelfthScore: (profile.education.twelfth.score || '').trim(),
     skills: Core.dedupeSkillsList(profile.skills, profile.sectionCustomFields.skills).join(', '),
-    whyJoin: Core.applyTemplate(profile.prompts.whyJoin, ctx).trim(),
-    strengths: Core.applyTemplate(profile.prompts.strengths, ctx).trim()
+    whyJoin: Core.applyTemplate(profile.prompts.whyJoin, ctx, profile).trim(),
+    strengths: Core.applyTemplate(profile.prompts.strengths, ctx, profile).trim()
   };
   return map[key] || '';
 }
@@ -115,13 +115,38 @@ function insertTextIntoFocusedElement(textToInsert) {
   return true;
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+async function syncContextMenus() {
+  try {
+    const Storage = globalThis.MyDataStorage;
+    if (Storage && typeof Storage.loadSettings === 'function') {
+      const settings = await Storage.loadSettings();
+      if (settings && settings.enableContextMenu === false) {
+        chrome.contextMenus.removeAll();
+        return;
+      }
+    }
+  } catch {
+    // Fallback to creating menus cleanly
+  }
   rebuildContextMenus();
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  syncContextMenus();
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  rebuildContextMenus();
+  syncContextMenus();
 });
+
+if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    const Storage = globalThis.MyDataStorage;
+    if (areaName === 'local' && Storage && changes[Storage.SETTINGS_KEY]) {
+      syncContextMenus();
+    }
+  });
+}
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!info.menuItemId || !String(info.menuItemId).startsWith('copydeck_') || !tab || !tab.id) {
@@ -129,6 +154,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
   const key = String(info.menuItemId).slice('copydeck_'.length);
   const Storage = globalThis.MyDataStorage;
+  const lockStatus = await Storage.getAppLockStatus();
+  if (lockStatus.enabled && !lockStatus.unlocked) {
+    return;
+  }
   const [profile, context, dateFormat] = await Promise.all([
     Storage.loadProfile(),
     Storage.loadContext(),

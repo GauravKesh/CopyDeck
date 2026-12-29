@@ -216,10 +216,10 @@
     if (p.prompts.strengths || p.prompts.whyJoin) {
       lines.push('## Personal Notes & Strengths');
       if (p.prompts.strengths) {
-        lines.push(`- Strengths: ${Core.applyTemplate(p.prompts.strengths, ctx)}`);
+        lines.push(`- Strengths: ${Core.applyTemplate(p.prompts.strengths, ctx, p)}`);
       }
       if (p.prompts.whyJoin) {
-        lines.push(`- Motivation: ${Core.applyTemplate(p.prompts.whyJoin, ctx)}`);
+        lines.push(`- Motivation: ${Core.applyTemplate(p.prompts.whyJoin, ctx, p)}`);
       }
       lines.push('');
     }

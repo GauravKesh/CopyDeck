@@ -16,9 +16,203 @@
   const THEME_KEY = 'mydata_theme_v1';
   const DATE_FORMAT_KEY = 'copydeck_date_format_v1';
   const APPLIED_LOG_KEY = 'copydeck_applied_log_v1';
+  const LOCK_META_KEY = 'copydeck_app_lock_v1';
+  const LOCKED_VAULT_KEY = 'copydeck_locked_vault_v1';
+  const SESSION_PASS_KEY = 'copydeck_session_passphrase_v1';
+  const SETTINGS_KEY = 'copydeck_settings_v1';
+  const PRIVACY_KEY_VERIFIER_KEY = 'copydeck_privacy_key_v1';
+
+  const PRIVACY_BLUR_GROUPS = Object.freeze([
+    {
+      id: 'personal',
+      label: 'Personal Details',
+      fields: [
+        { id: 'personal.title', label: 'Title' },
+        { id: 'personal.name', label: 'Full / First / Last Name' },
+        { id: 'personal.email', label: 'Email' },
+        { id: 'personal.mobile', label: 'Phone' },
+        { id: 'personal.dob', label: 'Date of Birth' },
+        { id: 'personal.address', label: 'Full Address' },
+        { id: 'personal.city', label: 'City' },
+        { id: 'personal.state', label: 'State' },
+        { id: 'personal.postalCode', label: 'Postal / ZIP' },
+        { id: 'personal.country', label: 'Country' }
+      ]
+    },
+    {
+      id: 'education',
+      label: 'Education',
+      fields: [
+        { id: 'edu.institution', label: 'School / University' },
+        { id: 'edu.location', label: 'Campus Location' },
+        { id: 'edu.degree', label: 'Degree & Branch' },
+        { id: 'edu.dates', label: 'Joining & Passing Dates' },
+        { id: 'edu.score', label: 'CGPA / Percentage' },
+        { id: 'edu.subjectMarks', label: 'Subject Marks' }
+      ]
+    },
+    {
+      id: 'experience',
+      label: 'Work Experience',
+      fields: [
+        { id: 'exp.company', label: 'Company' },
+        { id: 'exp.role', label: 'Role / Title' },
+        { id: 'exp.dates', label: 'Dates & Duration' },
+        { id: 'exp.location', label: 'Location' },
+        { id: 'exp.description', label: 'Description' }
+      ]
+    },
+    {
+      id: 'links',
+      label: 'Links & Socials',
+      fields: [
+        { id: 'links.linkedin', label: 'LinkedIn' },
+        { id: 'links.github', label: 'GitHub' },
+        { id: 'links.portfolio', label: 'Portfolio' },
+        { id: 'links.twitter', label: 'X / Twitter' },
+        { id: 'links.other', label: 'Other Links' }
+      ]
+    },
+    {
+      id: 'skills',
+      label: 'Technical Skills',
+      fields: [
+        { id: 'skills.all', label: 'Combined Skills' },
+        { id: 'skills.languages', label: 'Languages' },
+        { id: 'skills.frontend', label: 'Frontend' },
+        { id: 'skills.backend', label: 'Backend' },
+        { id: 'skills.frameworks', label: 'Frameworks' },
+        { id: 'skills.tools', label: 'Tools & Cloud' },
+        { id: 'skills.coreCs', label: 'Core CS' },
+        { id: 'skills.other', label: 'Other Skills' }
+      ]
+    },
+    {
+      id: 'projects',
+      label: 'Projects',
+      fields: [
+        { id: 'proj.name', label: 'Project Name' },
+        { id: 'proj.techStack', label: 'Tech Stack' },
+        { id: 'proj.urls', label: 'Live & Repo URLs' },
+        { id: 'proj.description', label: 'Description' }
+      ]
+    },
+    {
+      id: 'oss',
+      label: 'Open Source',
+      fields: [
+        { id: 'oss.project', label: 'Repo / Project' },
+        { id: 'oss.role', label: 'Role / Type' },
+        { id: 'oss.url', label: 'PR / Repo URL' },
+        { id: 'oss.description', label: 'Description' }
+      ]
+    },
+    {
+      id: 'certifications',
+      label: 'Certifications',
+      fields: [
+        { id: 'cert.name', label: 'Cert Name' },
+        { id: 'cert.issuer', label: 'Issuer' },
+        { id: 'cert.issueDate', label: 'Issue Date' },
+        { id: 'cert.credentialId', label: 'Credential ID' },
+        { id: 'cert.credentialUrl', label: 'Credential URL' }
+      ]
+    },
+    {
+      id: 'prompts',
+      label: 'Prompts & Answers',
+      fields: [
+        { id: 'prompts.whyJoin', label: 'Why I Want to Join' },
+        { id: 'prompts.strengths', label: "What I'm Good At" },
+        { id: 'prompts.custom', label: 'Custom Prompts' }
+      ]
+    },
+    {
+      id: 'custom',
+      label: 'Custom Data',
+      fields: [
+        { id: 'custom.fields', label: 'Custom Fields' },
+        { id: 'custom.sections', label: 'Custom Sections' }
+      ]
+    },
+    {
+      id: 'applied',
+      label: 'Applied Tracker',
+      fields: [
+        { id: 'applied.company', label: 'Company & Role' },
+        { id: 'applied.meta', label: 'Profile & Date' },
+        { id: 'applied.url', label: 'Job URL' }
+      ]
+    }
+  ]);
+
+  const PRIVACY_BLUR_OPTIONS = Object.freeze(
+    PRIVACY_BLUR_GROUPS.flatMap((g) => g.fields)
+  );
+
+  const DEFAULT_BLUR_FIELDS = Object.freeze([
+    'personal.email',
+    'personal.mobile',
+    'personal.dob',
+    'personal.address',
+    'personal.city',
+    'personal.state',
+    'personal.postalCode',
+    'personal.country',
+    'edu.score',
+    'edu.subjectMarks',
+    'cert.credentialId',
+    'applied.company',
+    'applied.meta',
+    'applied.url'
+  ]);
+
+  const LEGACY_BLUR_ALIASES = {
+    name: ['personal.title', 'personal.name'],
+    email: ['personal.email'],
+    mobile: ['personal.mobile'],
+    dob: ['personal.dob'],
+    address: ['personal.address'],
+    location: ['personal.city', 'personal.state', 'personal.postalCode', 'personal.country'],
+    education: ['edu.institution', 'edu.location', 'edu.degree', 'edu.dates'],
+    scores: ['edu.score', 'edu.subjectMarks'],
+    experience: ['exp.company', 'exp.role', 'exp.dates', 'exp.location', 'exp.description'],
+    skills: ['skills.all', 'skills.languages', 'skills.frontend', 'skills.backend', 'skills.frameworks', 'skills.tools', 'skills.coreCs', 'skills.other'],
+    links: ['links.linkedin', 'links.github', 'links.portfolio', 'links.twitter', 'links.other'],
+    projects: ['proj.name', 'proj.techStack', 'proj.urls', 'proj.description'],
+    oss: ['oss.project', 'oss.role', 'oss.url', 'oss.description'],
+    certifications: ['cert.name', 'cert.issuer', 'cert.issueDate', 'cert.credentialUrl'],
+    credIds: ['cert.credentialId'],
+    prompts: ['prompts.whyJoin', 'prompts.strengths', 'prompts.custom'],
+    custom: ['custom.fields', 'custom.sections'],
+    applied: ['applied.company', 'applied.meta', 'applied.url']
+  };
+
+  const VALID_BLUR_IDS = new Set(PRIVACY_BLUR_OPTIONS.map((o) => o.id));
+
+  const DEFAULT_SETTINGS = Object.freeze({
+    privacyBlur: false,
+    privacyBlurFields: DEFAULT_BLUR_FIELDS,
+    autoClearClipboardSec: 0,
+    skipSensitiveAutofill: false,
+    enableContextMenu: true,
+    defaultView: 'index',
+    wideView: false,
+    compactDensity: false,
+    showShortcutBadges: true,
+    autofillOverwrite: false,
+    autofillPrompts: true
+  });
+
+  let sessionMemoryPass = '';
+  let vaultWriteQueue = Promise.resolve();
 
   function hasChromeStorage() {
     return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
+  }
+
+  function hasChromeSessionStorage() {
+    return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session;
   }
 
   async function readRaw(key) {
@@ -56,6 +250,224 @@
     if (globalThis.localStorage) {
       globalThis.localStorage.setItem(key, JSON.stringify(value));
     }
+  }
+
+  async function removeRaw(keys) {
+    const keyList = Array.isArray(keys) ? keys : [keys];
+    if (hasChromeStorage()) {
+      return new Promise((resolve, reject) => {
+        chrome.storage.local.remove(keyList, () => {
+          if (chrome.runtime && chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          resolve();
+        });
+      });
+    }
+    if (globalThis.localStorage) {
+      keyList.forEach((k) => globalThis.localStorage.removeItem(k));
+    }
+  }
+
+  async function getSessionPassphrase() {
+    if (hasChromeSessionStorage()) {
+      return new Promise((resolve) => {
+        chrome.storage.session.get([SESSION_PASS_KEY], (res) => {
+          if (chrome.runtime && chrome.runtime.lastError) {
+            resolve(sessionMemoryPass);
+            return;
+          }
+          const val = res && typeof res[SESSION_PASS_KEY] === 'string' ? res[SESSION_PASS_KEY] : '';
+          resolve(val || sessionMemoryPass);
+        });
+      });
+    }
+    return sessionMemoryPass;
+  }
+
+  async function setSessionPassphrase(passphrase) {
+    sessionMemoryPass = String(passphrase || '');
+    if (hasChromeSessionStorage()) {
+      return new Promise((resolve) => {
+        chrome.storage.session.set({ [SESSION_PASS_KEY]: sessionMemoryPass }, () => resolve());
+      });
+    }
+  }
+
+  async function clearSessionPassphrase() {
+    sessionMemoryPass = '';
+    if (hasChromeSessionStorage()) {
+      return new Promise((resolve) => {
+        chrome.storage.session.remove([SESSION_PASS_KEY], () => resolve());
+      });
+    }
+  }
+
+  function normalizeAppliedEntries(entries) {
+    if (!Array.isArray(entries)) return [];
+    return entries
+      .filter((item) => item && typeof item === 'object')
+      .map((item, idx) => ({
+        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `app-${idx + 1}`,
+        company: typeof item.company === 'string' ? item.company : '',
+        role: typeof item.role === 'string' ? item.role : '',
+        url: typeof item.url === 'string' ? item.url : '',
+        profileName: typeof item.profileName === 'string' ? item.profileName : 'Default',
+        status: APPLICATION_STATUSES.includes(item.status) ? item.status : 'Applied',
+        appliedAt: typeof item.appliedAt === 'string' ? item.appliedAt : new Date().toISOString()
+      }));
+  }
+
+  function normalizeContextObj(raw) {
+    if (!raw || typeof raw !== 'object') {
+      return { company: '', role: '' };
+    }
+    return {
+      company: typeof raw.company === 'string' ? raw.company : '',
+      role: typeof raw.role === 'string' ? raw.role : ''
+    };
+  }
+
+  async function isAppLockEnabled() {
+    const meta = await readRaw(LOCK_META_KEY);
+    return Boolean(meta && meta.enabled);
+  }
+
+  async function getAppLockStatus() {
+    const enabled = await isAppLockEnabled();
+    if (!enabled) {
+      return { enabled: false, unlocked: true };
+    }
+    const pass = await getSessionPassphrase();
+    return { enabled: true, unlocked: Boolean(pass) };
+  }
+
+  async function readUnlockedVault() {
+    if (!CryptoApi) {
+      throw new Error('Crypto module is unavailable.');
+    }
+    const passphrase = await getSessionPassphrase();
+    if (!passphrase) {
+      throw new Error('APP_LOCKED');
+    }
+    const envelope = await readRaw(LOCKED_VAULT_KEY);
+    if (!envelope) {
+      return {
+        profilesStore: normalizeProfilesStore(null, null),
+        appliedLog: [],
+        context: { company: '', role: '' }
+      };
+    }
+    const plain = await CryptoApi.decryptText(envelope, passphrase);
+    const parsed = JSON.parse(plain);
+    return {
+      profilesStore: normalizeProfilesStore(parsed.profilesStore, null),
+      appliedLog: normalizeAppliedEntries(parsed.appliedLog),
+      context: normalizeContextObj(parsed.context)
+    };
+  }
+
+  async function writeLockedVault(vaultObj, passphrase) {
+    if (!CryptoApi) {
+      throw new Error('Crypto module is unavailable.');
+    }
+    const envelopeText = await CryptoApi.encryptText(
+      JSON.stringify({
+        app: 'CopyDeck',
+        vaultVersion: 1,
+        profilesStore: normalizeProfilesStore(vaultObj.profilesStore, null),
+        appliedLog: normalizeAppliedEntries(vaultObj.appliedLog),
+        context: normalizeContextObj(vaultObj.context)
+      }),
+      passphrase
+    );
+    await writeRaw(LOCKED_VAULT_KEY, envelopeText);
+  }
+
+  function queueVaultWrite(updater) {
+    const next = vaultWriteQueue.then(async () => {
+      const passphrase = await getSessionPassphrase();
+      if (!passphrase) {
+        throw new Error('APP_LOCKED');
+      }
+      const vault = await readUnlockedVault();
+      const updated = updater(vault);
+      await writeLockedVault(updated, passphrase);
+      return updated;
+    });
+    vaultWriteQueue = next.catch(() => {});
+    return next;
+  }
+
+  async function enableAppLock(passphrase) {
+    if (!CryptoApi) {
+      throw new Error('Crypto module is unavailable.');
+    }
+    if (typeof passphrase !== 'string' || passphrase.length < 4) {
+      throw new Error('Passphrase or PIN must be at least 4 characters.');
+    }
+    const status = await getAppLockStatus();
+    if (status.enabled && !status.unlocked) {
+      throw new Error('Unlock CopyDeck before changing App Lock.');
+    }
+    const sourceVault = status.enabled
+      ? await readUnlockedVault()
+      : {
+          profilesStore: normalizeProfilesStore(await readRaw(PROFILES_KEY), await readRaw(STORAGE_KEY)),
+          appliedLog: normalizeAppliedEntries(await readRaw(APPLIED_LOG_KEY)),
+          context: normalizeContextObj(await readRaw(CONTEXT_KEY))
+        };
+
+    await writeLockedVault(sourceVault, passphrase);
+    await writeRaw(LOCK_META_KEY, { enabled: true, updatedAt: new Date().toISOString() });
+    await setSessionPassphrase(passphrase);
+    await removeRaw([STORAGE_KEY, PROFILES_KEY, APPLIED_LOG_KEY, CONTEXT_KEY]);
+    return sourceVault;
+  }
+
+  async function unlockApp(passphrase) {
+    if (!CryptoApi) {
+      throw new Error('Crypto module is unavailable.');
+    }
+    const envelope = await readRaw(LOCKED_VAULT_KEY);
+    if (!envelope) {
+      await setSessionPassphrase(passphrase);
+      return {
+        profilesStore: normalizeProfilesStore(null, null),
+        appliedLog: [],
+        context: { company: '', role: '' }
+      };
+    }
+    const plain = await CryptoApi.decryptText(envelope, passphrase);
+    const parsed = JSON.parse(plain);
+    const vault = {
+      profilesStore: normalizeProfilesStore(parsed.profilesStore, null),
+      appliedLog: normalizeAppliedEntries(parsed.appliedLog),
+      context: normalizeContextObj(parsed.context)
+    };
+    await setSessionPassphrase(passphrase);
+    return vault;
+  }
+
+  async function lockAppNow() {
+    await clearSessionPassphrase();
+  }
+
+  async function disableAppLock(passphrase) {
+    const vault = await unlockApp(passphrase);
+    const active =
+      vault.profilesStore.profiles.find((p) => p.id === vault.profilesStore.activeProfileId) ||
+      vault.profilesStore.profiles[0];
+    await Promise.all([
+      writeRaw(PROFILES_KEY, vault.profilesStore),
+      writeRaw(STORAGE_KEY, active.data),
+      writeRaw(APPLIED_LOG_KEY, vault.appliedLog),
+      writeRaw(CONTEXT_KEY, vault.context)
+    ]);
+    await removeRaw([LOCK_META_KEY, LOCKED_VAULT_KEY]);
+    await clearSessionPassphrase();
+    return vault;
   }
 
   function normalizeProfilesStore(rawStore, legacyProfile) {
@@ -96,6 +508,10 @@
   }
 
   async function loadProfilesStore() {
+    if (await isAppLockEnabled()) {
+      const vault = await readUnlockedVault();
+      return vault.profilesStore;
+    }
     const [rawStore, legacyProfile] = await Promise.all([
       readRaw(PROFILES_KEY),
       readRaw(STORAGE_KEY)
@@ -109,6 +525,13 @@
       normalized.profiles.find((p) => p.id === normalized.activeProfileId) ||
       normalized.profiles[0];
     active.data.updatedAt = new Date().toISOString();
+    if (await isAppLockEnabled()) {
+      await queueVaultWrite((vault) => ({
+        ...vault,
+        profilesStore: normalized
+      }));
+      return normalized;
+    }
     await Promise.all([
       writeRaw(PROFILES_KEY, normalized),
       writeRaw(STORAGE_KEY, active.data)
@@ -151,55 +574,45 @@
   const APPLICATION_STATUSES = ['Applied', 'Interview', 'Offer', 'Rejected'];
 
   async function loadAppliedLog() {
+    if (await isAppLockEnabled()) {
+      const vault = await readUnlockedVault();
+      return vault.appliedLog;
+    }
     const raw = await readRaw(APPLIED_LOG_KEY);
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((item) => item && typeof item === 'object')
-      .map((item, idx) => ({
-        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `app-${idx + 1}`,
-        company: typeof item.company === 'string' ? item.company : '',
-        role: typeof item.role === 'string' ? item.role : '',
-        url: typeof item.url === 'string' ? item.url : '',
-        profileName: typeof item.profileName === 'string' ? item.profileName : 'Default',
-        status: APPLICATION_STATUSES.includes(item.status) ? item.status : 'Applied',
-        appliedAt: typeof item.appliedAt === 'string' ? item.appliedAt : new Date().toISOString()
-      }));
+    return normalizeAppliedEntries(raw);
   }
 
   async function saveAppliedLog(entries) {
-    const safe = Array.isArray(entries)
-      ? entries
-          .filter((item) => item && typeof item === 'object')
-          .map((item, idx) => ({
-            id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `app-${idx + 1}`,
-            company: typeof item.company === 'string' ? item.company : '',
-            role: typeof item.role === 'string' ? item.role : '',
-            url: typeof item.url === 'string' ? item.url : '',
-            profileName: typeof item.profileName === 'string' ? item.profileName : 'Default',
-            status: APPLICATION_STATUSES.includes(item.status) ? item.status : 'Applied',
-            appliedAt: typeof item.appliedAt === 'string' ? item.appliedAt : new Date().toISOString()
-          }))
-      : [];
+    const safe = normalizeAppliedEntries(entries);
+    if (await isAppLockEnabled()) {
+      await queueVaultWrite((vault) => ({
+        ...vault,
+        appliedLog: safe
+      }));
+      return safe;
+    }
     await writeRaw(APPLIED_LOG_KEY, safe);
     return safe;
   }
 
   async function loadContext() {
-    const raw = await readRaw(CONTEXT_KEY);
-    if (!raw || typeof raw !== 'object') {
-      return { company: '', role: '' };
+    if (await isAppLockEnabled()) {
+      const vault = await readUnlockedVault();
+      return vault.context;
     }
-    return {
-      company: typeof raw.company === 'string' ? raw.company : '',
-      role: typeof raw.role === 'string' ? raw.role : ''
-    };
+    const raw = await readRaw(CONTEXT_KEY);
+    return normalizeContextObj(raw);
   }
 
   async function saveContext(context) {
-    const safe = {
-      company: context && typeof context.company === 'string' ? context.company : '',
-      role: context && typeof context.role === 'string' ? context.role : ''
-    };
+    const safe = normalizeContextObj(context);
+    if (await isAppLockEnabled()) {
+      await queueVaultWrite((vault) => ({
+        ...vault,
+        context: safe
+      }));
+      return safe;
+    }
     await writeRaw(CONTEXT_KEY, safe);
     return safe;
   }
@@ -216,6 +629,96 @@
     const safe = theme === 'light' || theme === 'dark' ? theme : 'system';
     await writeRaw(THEME_KEY, safe);
     return safe;
+  }
+
+  function normalizeSettings(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const autoClearAllowed = [0, 15, 30, 60];
+    const clearSec = Number(src.autoClearClipboardSec);
+    const defaultView =
+      src.defaultView === 'edit' || src.defaultView === 'applied' ? src.defaultView : 'index';
+    const privacyBlurFields = Array.isArray(src.privacyBlurFields)
+      ? Array.from(
+          new Set(
+            src.privacyBlurFields.flatMap((v) => {
+              const id = String(v || '').trim();
+              if (VALID_BLUR_IDS.has(id)) return [id];
+              if (Object.prototype.hasOwnProperty.call(LEGACY_BLUR_ALIASES, id)) {
+                return LEGACY_BLUR_ALIASES[id];
+              }
+              return [];
+            })
+          )
+        )
+      : [...DEFAULT_BLUR_FIELDS];
+    return {
+      privacyBlur: Boolean(src.privacyBlur),
+      privacyBlurFields,
+      autoClearClipboardSec: autoClearAllowed.includes(clearSec) ? clearSec : 0,
+      skipSensitiveAutofill: Boolean(src.skipSensitiveAutofill),
+      enableContextMenu: src.enableContextMenu === undefined ? true : Boolean(src.enableContextMenu),
+      defaultView,
+      wideView: Boolean(src.wideView),
+      compactDensity: Boolean(src.compactDensity),
+      showShortcutBadges: src.showShortcutBadges === undefined ? true : Boolean(src.showShortcutBadges),
+      autofillOverwrite: Boolean(src.autofillOverwrite),
+      autofillPrompts: src.autofillPrompts === undefined ? true : Boolean(src.autofillPrompts)
+    };
+  }
+
+  async function loadSettings() {
+    const raw = await readRaw(SETTINGS_KEY);
+    return normalizeSettings(raw);
+  }
+
+  async function saveSettings(nextSettings) {
+    const safe = normalizeSettings(nextSettings);
+    await writeRaw(SETTINGS_KEY, safe);
+    return safe;
+  }
+
+  async function hasPrivacyKey() {
+    if (await isAppLockEnabled()) return true;
+    const verifier = await readRaw(PRIVACY_KEY_VERIFIER_KEY);
+    return Boolean(verifier && verifier.hash);
+  }
+
+  async function setPrivacyKey(secret) {
+    if (!CryptoApi) {
+      throw new Error('Crypto module is unavailable.');
+    }
+    if (typeof secret !== 'string' || secret.length < 4) {
+      throw new Error('Privacy key must be at least 4 characters.');
+    }
+    const verifier = await CryptoApi.createSecretVerifier(secret);
+    await writeRaw(PRIVACY_KEY_VERIFIER_KEY, verifier);
+  }
+
+  async function verifyPrivacyKey(secret) {
+    if (!CryptoApi || typeof secret !== 'string' || !secret) {
+      return false;
+    }
+    if (await isAppLockEnabled()) {
+      const envelope = await readRaw(LOCKED_VAULT_KEY);
+      if (!envelope) return true;
+      try {
+        await CryptoApi.decryptText(envelope, secret);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    const verifier = await readRaw(PRIVACY_KEY_VERIFIER_KEY);
+    if (!verifier) return false;
+    return CryptoApi.verifySecretVerifier(verifier, secret);
+  }
+
+  async function clearPrivacyKey(currentSecret) {
+    const ok = await verifyPrivacyKey(currentSecret);
+    if (!ok) {
+      throw new Error('Incorrect privacy key.');
+    }
+    await removeRaw([PRIVACY_KEY_VERIFIER_KEY]);
   }
 
   const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
@@ -752,8 +1255,28 @@
     THEME_KEY,
     DATE_FORMAT_KEY,
     APPLIED_LOG_KEY,
+    LOCK_META_KEY,
+    LOCKED_VAULT_KEY,
+    SETTINGS_KEY,
+    PRIVACY_KEY_VERIFIER_KEY,
+    PRIVACY_BLUR_GROUPS,
+    PRIVACY_BLUR_OPTIONS,
+    DEFAULT_SETTINGS,
     APPLICATION_STATUSES,
     MAX_IMPORT_BYTES,
+    normalizeSettings,
+    loadSettings,
+    saveSettings,
+    hasPrivacyKey,
+    setPrivacyKey,
+    verifyPrivacyKey,
+    clearPrivacyKey,
+    isAppLockEnabled,
+    getAppLockStatus,
+    enableAppLock,
+    unlockApp,
+    lockAppNow,
+    disableAppLock,
     loadProfilesStore,
     saveProfilesStore,
     loadProfile,
