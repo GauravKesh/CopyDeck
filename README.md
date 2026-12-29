@@ -200,7 +200,7 @@ See [SECURITY.md](SECURITY.md) for more details.
 
 Requires **Node.js 20+**. Zero `npm install` packages needed.
 
-- **`main` (Default Branch)**: Stable production releases only (protected — updated via PR/merge from `dev`).
+- **`main` (Default Branch)**: Stable production releases only (protected — PRs created or approved by `@GauravKesh` auto-merge via [.github/workflows/automerge.yml](.github/workflows/automerge.yml) once `CI` checks pass).
 - **`dev` (Collaborating Branch)**: Active development branch — all contributor clones, feature branches, and Pull Requests target `dev`.
 
 ```bash
