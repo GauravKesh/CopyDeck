@@ -27,11 +27,21 @@
     searchQuery: '',
     focusedIndex: -1,
     expandedIds: new Set(),
+    collapsedIds: new Set(),
+    expandedBlurGroups: new Set(),
+    blurPickerOpen: false,
+    contextMenuPickerOpen: false,
+    activePromptVariants: { whyJoin: 'default', strengths: 'default' },
+    cmdPaletteOpen: false,
+    cmdSelectedIndex: 0,
+    activeTabUrl: '',
     copiedId: null,
     saveTimer: null,
     contextSaveTimer: null,
     toastTimer: null,
     clipboardClearTimer: null,
+    autoLockTimer: null,
+    appLockEnabled: false,
     lastCopiedText: ''
   };
 
@@ -55,6 +65,7 @@
     els.openFullBtn = $('openFullBtn');
     els.expandLayoutBtn = $('expandLayoutBtn');
     els.openSettingsBtn = $('openSettingsBtn');
+    els.topbar = document.querySelector('.topbar');
     els.topbarSearchSlot = $('topbarSearchSlot');
     els.indexView = $('indexView');
     els.searchPanel = $('searchPanel');
@@ -109,14 +120,43 @@
     els.customFieldsList = $('customFieldsList');
     els.extraSectionsList = $('extraSectionsList');
     els.appliedCount = $('appliedCount');
+    els.appliedStatsRow = $('appliedStatsRow');
     els.appliedList = $('appliedList');
     els.appliedEmptyState = $('appliedEmptyState');
+    els.appliedExtractBtn = $('appliedExtractBtn');
+    els.appliedFollowUpInput = $('appliedFollowUpInput');
+    els.appliedDuplicateBanner = $('appliedDuplicateBanner');
+    els.cmdPaletteBtn = $('cmdPaletteBtn');
+    els.detectJobBtn = $('detectJobBtn');
+    els.duplicateWarningBanner = $('duplicateWarningBanner');
+    els.whyJoinCounter = $('whyJoinCounter');
+    els.strengthsCounter = $('strengthsCounter');
+    els.addVariantBtn = $('addVariantBtn');
+    els.addCoverLetterStarterBtn = $('addCoverLetterStarterBtn');
+    els.promptVariantsList = $('promptVariantsList');
+    els.exportPublicJsonBtn = $('exportPublicJsonBtn');
+    els.clearClipboardNowBtn = $('clearClipboardNowBtn');
+    els.toggleContextMenuPickerBtn = $('toggleContextMenuPickerBtn');
+    els.contextMenuSummaryPill = $('contextMenuSummaryPill');
+    els.contextMenuPickerBody = $('contextMenuPickerBody');
+    els.contextMenuChips = $('contextMenuChips');
+    els.set_autoSwitchProfileByDomain = $('set_autoSwitchProfileByDomain');
+    els.autofillMappingsList = $('autofillMappingsList');
+    els.addAutofillMappingBtn = $('addAutofillMappingBtn');
+    els.domainProfileRulesList = $('domainProfileRulesList');
+    els.addDomainRuleBtn = $('addDomainRuleBtn');
+    els.cmdPaletteBackdrop = $('cmdPaletteBackdrop');
+    els.cmdPaletteInput = $('cmdPaletteInput');
+    els.cmdPaletteList = $('cmdPaletteList');
     els.toast = $('toast');
     els.appDialogBackdrop = $('appDialogBackdrop');
     els.appDialog = $('appDialog');
     els.appDialogTitle = $('appDialogTitle');
     els.appDialogMessage = $('appDialogMessage');
+    els.appDialogInputWrap = $('appDialogInputWrap');
     els.appDialogInput = $('appDialogInput');
+    els.appDialogDatePickerBtn = $('appDialogDatePickerBtn');
+    els.appDialogDatePicker = $('appDialogDatePicker');
     els.appDialogCancelBtn = $('appDialogCancelBtn');
     els.appDialogConfirmBtn = $('appDialogConfirmBtn');
     els.lockOverlay = $('lockOverlay');
@@ -137,22 +177,44 @@
     els.settingsLockNowBtn = $('settingsLockNowBtn');
     els.settingsDisableLockBtn = $('settingsDisableLockBtn');
     els.settingsPrivacyKeyBtn = $('settingsPrivacyKeyBtn');
+    els.settingsClearPrivacyKeyBtn = $('settingsClearPrivacyKeyBtn');
     els.set_privacyBlur = $('set_privacyBlur');
+    els.toggleBlurPickerBtn = $('toggleBlurPickerBtn');
+    els.blurSummaryPill = $('blurSummaryPill');
+    els.blurPickerBody = $('blurPickerBody');
     els.privacyBlurChips = $('privacyBlurChips');
     els.blurSelectAllBtn = $('blurSelectAllBtn');
     els.blurDefaultsBtn = $('blurDefaultsBtn');
     els.blurSelectNoneBtn = $('blurSelectNoneBtn');
+    els.set_blockBlurredCopy = $('set_blockBlurredCopy');
+    els.set_blurOnOpen = $('set_blurOnOpen');
+    els.set_autoLockTimeoutMin = $('set_autoLockTimeoutMin');
+    els.set_copyToastMode = $('set_copyToastMode');
     els.set_autoClearClipboardSec = $('set_autoClearClipboardSec');
     els.set_skipSensitiveAutofill = $('set_skipSensitiveAutofill');
     els.set_enableContextMenu = $('set_enableContextMenu');
     els.set_theme = $('set_theme');
     els.set_defaultView = $('set_defaultView');
+    els.set_defaultCategory = $('set_defaultCategory');
     els.set_dateFormat = $('set_dateFormat');
+    els.set_uiScale = $('set_uiScale');
     els.set_compactDensity = $('set_compactDensity');
     els.set_showShortcutBadges = $('set_showShortcutBadges');
+    els.set_showCategoryBar = $('set_showCategoryBar');
+    els.set_openContextOnStart = $('set_openContextOnStart');
+    els.set_expandMultilineByDefault = $('set_expandMultilineByDefault');
+    els.set_hideEmptyFields = $('set_hideEmptyFields');
     els.set_wideView = $('set_wideView');
+    els.set_trimCopiedText = $('set_trimCopiedText');
+    els.set_singleLineCopy = $('set_singleLineCopy');
+    els.set_enableNumberShortcuts = $('set_enableNumberShortcuts');
     els.set_autofillPrompts = $('set_autofillPrompts');
     els.set_autofillOverwrite = $('set_autofillOverwrite');
+    els.set_confirmOverwriteFill = $('set_confirmOverwriteFill');
+    els.set_closePopupAfterFill = $('set_closePopupAfterFill');
+    els.set_autoLogOnFill = $('set_autoLogOnFill');
+    els.set_respectBlurOnAutofill = $('set_respectBlurOnAutofill');
+    els.set_skipExperienceAutofill = $('set_skipExperienceAutofill');
     els.resetSettingsBtn = $('resetSettingsBtn');
   }
 
@@ -203,21 +265,50 @@
     scheduleClipboardAutoClear(text);
   }
 
+  function getEffectiveCopyToastMode() {
+    const s = state.settings || {};
+    if (s.copyToastMode === 'off' || s.copyToastMode === 'generic' || s.copyToastMode === 'full') {
+      return s.copyToastMode;
+    }
+    return s.redactCopyToasts ? 'generic' : 'full';
+  }
+
   async function copyRawWithToast(text, successMessage) {
     try {
       await writeClipboardText(text);
-      showToast(successMessage);
+      const toastMode = getEffectiveCopyToastMode();
+      if (toastMode !== 'off') {
+        showToast(toastMode === 'generic' ? 'Copied to clipboard' : successMessage);
+      }
     } catch {
       showToast('Failed to copy to clipboard', true);
     }
   }
 
-  async function copyText(text, entryId, label) {
+  async function copyText(text, entryId, label, options) {
+    const opts = options || {};
+    const s = state.settings || {};
+    if (opts.sensitive && s.privacyBlur && s.blockBlurredCopy) {
+      await promptTurnOffPrivacyBlur(
+        'Privacy Blur is ON and "Block Copying Blurred Fields" is enabled. Enter your Privacy Key to turn off blur and copy.'
+      );
+      return;
+    }
+    let payload = String(text || '');
+    if (s.singleLineCopy) {
+      payload = payload.replace(/\s*\r?\n+\s*/g, ' ');
+    }
+    if (s.trimCopiedText !== false) {
+      payload = payload.trim();
+    }
     try {
-      await writeClipboardText(text);
+      await writeClipboardText(payload);
       state.copiedId = entryId;
       renderIndexList();
-      showToast(`Copied "${label}"`);
+      const toastMode = getEffectiveCopyToastMode();
+      if (toastMode !== 'off') {
+        showToast(toastMode === 'generic' ? 'Copied to clipboard' : `Copied "${label}"`);
+      }
       setTimeout(() => {
         if (state.copiedId === entryId) {
           state.copiedId = null;
@@ -403,6 +494,9 @@
       }
     }
     document.body.classList.toggle('search-in-header', shouldMoveToHeader);
+    if (isFull && els.topbar) {
+      document.documentElement.style.setProperty('--topbar-height', `${els.topbar.offsetHeight}px`);
+    }
   }
 
   function setMode(mode) {
@@ -661,6 +755,7 @@
     title = 'Confirm',
     message = '',
     showInput = false,
+    showDatePicker = false,
     inputType = 'text',
     placeholder = '',
     defaultValue = '',
@@ -678,6 +773,18 @@
     els.appDialogInput.placeholder = placeholder;
     els.appDialogInput.value = defaultValue;
     els.appDialogInput.classList.toggle('hidden', !showInput);
+    if (els.appDialogInputWrap) {
+      els.appDialogInputWrap.classList.toggle('hidden', !showInput);
+    }
+    const useDatePicker = Boolean(showInput && showDatePicker);
+    if (els.appDialogDatePickerBtn) {
+      els.appDialogDatePickerBtn.classList.toggle('hidden', !useDatePicker);
+    }
+    if (els.appDialogDatePicker) {
+      els.appDialogDatePicker.value = /^\d{4}-\d{2}-\d{2}$/.test(String(defaultValue).trim())
+        ? String(defaultValue).trim()
+        : '';
+    }
 
     els.appDialogConfirmBtn.textContent = confirmLabel;
     els.appDialogConfirmBtn.className = `btn btn-sm ${danger ? 'btn-danger' : 'btn-primary'}`;
@@ -837,6 +944,29 @@
     renderIndexList();
   }
 
+  function createExpandToggleBtn(entry, isExpanded, autoExpand) {
+    const expandBtn = document.createElement('button');
+    expandBtn.type = 'button';
+    expandBtn.className = 'expand-toggle';
+    expandBtn.textContent = isExpanded ? 'Show less' : 'Show full text';
+    expandBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (autoExpand) {
+        if (state.collapsedIds.has(entry.id)) {
+          state.collapsedIds.delete(entry.id);
+        } else {
+          state.collapsedIds.add(entry.id);
+        }
+      } else if (state.expandedIds.has(entry.id)) {
+        state.expandedIds.delete(entry.id);
+      } else {
+        state.expandedIds.add(entry.id);
+      }
+      renderIndexList();
+    });
+    return expandBtn;
+  }
+
   function renderIndexList() {
     const { allEntries, filtered } = getFilteredEntries();
     els.indexList.replaceChildren();
@@ -870,15 +1000,22 @@
       card.className = 'index-card';
       card.setAttribute('role', 'listitem');
       card.tabIndex = 0;
+      const autoExpand = Boolean(state.settings && state.settings.expandMultilineByDefault);
+      const isCardExpanded = autoExpand
+        ? !state.collapsedIds.has(entry.id)
+        : state.expandedIds.has(entry.id);
       if (idx === state.focusedIndex) card.classList.add('focused');
       if (state.copiedId === entry.id) card.classList.add('copied');
-      if (state.expandedIds.has(entry.id)) card.classList.add('expanded');
+      if (isCardExpanded) card.classList.add('expanded');
 
       const top = document.createElement('div');
       top.className = 'card-top';
 
       const meta = document.createElement('div');
       meta.className = 'card-meta';
+
+      const hasSubItems = Array.isArray(entry.subItems) && entry.subItems.length > 0;
+      if (hasSubItems) card.classList.add('has-subitems');
 
       const badge = document.createElement('span');
       badge.className = 'cat-badge';
@@ -892,10 +1029,12 @@
         meta.appendChild(tmpl);
       }
 
-      const labelEl = document.createElement('span');
-      labelEl.className = 'card-label';
-      labelEl.textContent = entry.label;
-      meta.appendChild(labelEl);
+      if (!hasSubItems || !entry.title) {
+        const labelEl = document.createElement('span');
+        labelEl.className = 'card-label';
+        labelEl.textContent = entry.label;
+        meta.appendChild(labelEl);
+      }
 
       const actions = document.createElement('div');
       actions.className = 'card-actions';
@@ -922,12 +1061,11 @@
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'copy-btn';
-      const hasSubItems = Array.isArray(entry.subItems) && entry.subItems.length > 0;
-      if (hasSubItems) card.classList.add('has-subitems');
       copyBtn.textContent = state.copiedId === entry.id ? 'Copied!' : hasSubItems ? 'Copy All' : 'Copy';
       copyBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        copyText(entry.value, entry.id, entry.label);
+        const hasSensitive = Boolean(card.querySelector('[data-sensitive="true"]'));
+        copyText(entry.value, entry.id, entry.label, { sensitive: hasSensitive });
       });
 
       actions.append(pinBtn, copyBtn);
@@ -945,16 +1083,60 @@
         }
         card.appendChild(titleEl);
 
+        if (entry.id === 'prompts.card' && Array.isArray(entry.variants) && entry.variants.length > 0) {
+          const variantRow = document.createElement('div');
+          variantRow.className = 'variant-pills-row';
+          const targets = Array.from(new Set(entry.variants.map((v) => v.target)));
+          targets.forEach((targetKey) => {
+            const groupVars = entry.variants.filter((v) => v.target === targetKey);
+            const activeId = state.activePromptVariants[targetKey] || 'default';
+            const defPill = document.createElement('button');
+            defPill.type = 'button';
+            defPill.className = `variant-pill${activeId === 'default' ? ' active' : ''}`;
+            defPill.textContent = targetKey === 'whyJoin' ? 'Why Join: Default' : 'Strengths: Default';
+            defPill.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              state.activePromptVariants[targetKey] = 'default';
+              renderIndexList();
+            });
+            variantRow.appendChild(defPill);
+            groupVars.forEach((v) => {
+              const vPill = document.createElement('button');
+              vPill.type = 'button';
+              vPill.className = `variant-pill${activeId === v.id ? ' active' : ''}`;
+              vPill.textContent = v.label;
+              vPill.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                state.activePromptVariants[targetKey] = v.id;
+                renderIndexList();
+              });
+              variantRow.appendChild(vPill);
+            });
+          });
+          card.appendChild(variantRow);
+        }
+
         const subList = document.createElement('div');
         subList.className = 'subitems-list';
 
-        let visibleSubItems = entry.subItems;
+        let visibleSubItems = entry.subItems.map((sub) => {
+          if (entry.id === 'prompts.card' && (sub.key === 'whyJoin' || sub.key === 'strengths')) {
+            const activeVarId = state.activePromptVariants[sub.key];
+            if (activeVarId && activeVarId !== 'default' && Array.isArray(entry.variants)) {
+              const chosen = entry.variants.find((v) => v.id === activeVarId && v.target === sub.key);
+              if (chosen) {
+                return { ...sub, value: chosen.value, displayValue: chosen.value };
+              }
+            }
+          }
+          return sub;
+        });
         const qTokens = state.searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
         if (qTokens.length > 0) {
           const cardText = `${entry.label} ${entry.title} ${entry.categoryLabel}`.toLowerCase();
           const cardMatchesAll = qTokens.every((t) => Core.tokenMatchesText(t, cardText));
           if (!cardMatchesAll) {
-            const matchedSubs = entry.subItems.filter((sub) => {
+            const matchedSubs = visibleSubItems.filter((sub) => {
               const subText = `${sub.label} ${sub.value} ${sub.displayValue || ''}`.toLowerCase();
               return qTokens.every((t) => Core.tokenMatchesText(t, subText));
             });
@@ -964,6 +1146,7 @@
           }
         }
 
+        let hasLongSubItem = false;
         visibleSubItems.forEach((sub) => {
           const row = document.createElement('button');
           row.type = 'button';
@@ -983,7 +1166,12 @@
 
           const subVal = document.createElement('span');
           subVal.className = 'subitem-value';
-          subVal.textContent = sub.displayValue || sub.value;
+          const displayText = sub.displayValue || sub.value;
+          subVal.textContent = displayText;
+          if (displayText.length > 220 || (/\n/.test(displayText) && displayText.length > 140)) {
+            subVal.classList.add('is-clamped');
+            hasLongSubItem = true;
+          }
 
           subMeta.append(subLabel, subVal);
 
@@ -995,14 +1183,18 @@
           row.addEventListener('click', (ev) => {
             ev.stopPropagation();
             state.focusedIndex = idx;
-            copyText(sub.value, sub.id, `${entry.title || entry.label} — ${sub.label}`);
+            copyText(sub.value, sub.id, `${entry.title || entry.label} — ${sub.label}`, {
+              sensitive: row.getAttribute('data-sensitive') === 'true'
+            });
           });
           subList.appendChild(row);
         });
 
         const isEducationDegreeCard =
           entry.category === 'education' && entry.id !== 'education.custom';
+        const hideEmpty = Boolean(state.settings && state.settings.hideEmptyFields);
         if (
+          !hideEmpty &&
           isEducationDegreeCard &&
           qTokens.length === 0 &&
           !entry.subItems.some((sub) => sub.key === 'joiningDate')
@@ -1043,6 +1235,37 @@
         }
 
         card.appendChild(subList);
+        if (hasLongSubItem || entry.id === 'prompts.card') {
+          const footerRow = document.createElement('div');
+          footerRow.className = 'card-footer-row';
+          const links = document.createElement('div');
+          links.className = 'card-action-links';
+          if (hasLongSubItem) {
+            links.appendChild(createExpandToggleBtn(entry, isCardExpanded, autoExpand));
+          }
+          if (entry.id === 'prompts.card') {
+            const dlBtn = document.createElement('button');
+            dlBtn.type = 'button';
+            dlBtn.className = 'expand-toggle';
+            dlBtn.textContent = 'Download .txt';
+            dlBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const activeText = visibleSubItems.map((s) => `${s.label}:\n${s.value}`).join('\n\n');
+              downloadTextFile(activeText, 'copydeck-answers.txt', 'text/plain;charset=utf-8');
+              showToast('Downloaded prompts as .txt');
+            });
+            links.appendChild(dlBtn);
+          }
+          footerRow.appendChild(links);
+          if (entry.id === 'prompts.card' || hasLongSubItem) {
+            const stats = Core.countWordsAndChars(visibleSubItems.map((s) => s.value).join(' '));
+            const countSpan = document.createElement('span');
+            countSpan.className = 'char-counter';
+            countSpan.textContent = `${stats.chars} chars · ${stats.words} words`;
+            footerRow.appendChild(countSpan);
+          }
+          card.appendChild(footerRow);
+        }
       } else {
         const valEl = document.createElement('div');
         valEl.className = 'card-value';
@@ -1054,28 +1277,23 @@
         card.appendChild(valEl);
 
         if (entry.multiline) {
-          const expandBtn = document.createElement('button');
-          expandBtn.type = 'button';
-          expandBtn.className = 'expand-toggle';
-          const isExpanded = state.expandedIds.has(entry.id);
-          expandBtn.textContent = isExpanded ? 'Show less' : 'Show full text';
-          expandBtn.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            if (state.expandedIds.has(entry.id)) {
-              state.expandedIds.delete(entry.id);
-            } else {
-              state.expandedIds.add(entry.id);
-            }
-            renderIndexList();
-          });
-          card.appendChild(expandBtn);
+          const footerRow = document.createElement('div');
+          footerRow.className = 'card-footer-row';
+          footerRow.appendChild(createExpandToggleBtn(entry, isCardExpanded, autoExpand));
+          const stats = Core.countWordsAndChars(entry.value);
+          const countSpan = document.createElement('span');
+          countSpan.className = 'char-counter';
+          countSpan.textContent = `${stats.chars} chars · ${stats.words} words`;
+          footerRow.appendChild(countSpan);
+          card.appendChild(footerRow);
         }
       }
 
       card.addEventListener('click', () => {
         state.focusedIndex = idx;
         if (!hasSubItems) {
-          copyText(entry.value, entry.id, entry.label);
+          const hasSens = Boolean(card.querySelector('[data-sensitive="true"]'));
+          copyText(entry.value, entry.id, entry.label, { sensitive: hasSens });
         }
       });
 
@@ -1107,12 +1325,23 @@
 
   /* ================= EDIT FORM BINDING ================= */
 
+  function updateCharCounterEl(counterEl, textVal) {
+    if (!counterEl) return;
+    const stats = Core.countWordsAndChars(textVal);
+    counterEl.textContent = `${stats.chars} chars · ${stats.words} words`;
+  }
+
   function createField(labelText, value, placeholder, options) {
     const opts = options || {};
     const wrap = document.createElement('div');
     wrap.className = 'field';
     const label = document.createElement('label');
     label.textContent = labelText;
+    const counterEl = opts.multiline ? document.createElement('span') : null;
+    if (counterEl) {
+      counterEl.className = 'char-counter';
+      updateCharCounterEl(counterEl, value || '');
+    }
     const input = opts.multiline ? document.createElement('textarea') : document.createElement('input');
     if (opts.multiline) {
       input.rows = opts.rows || 3;
@@ -1125,6 +1354,7 @@
       input.setAttribute('data-blur-cat', opts.blurCat);
     }
     input.addEventListener('input', () => {
+      if (counterEl) updateCharCounterEl(counterEl, input.value);
       opts.onChange(input.value);
       scheduleProfileSave();
     });
@@ -1175,7 +1405,14 @@
       return wrap;
     }
 
-    wrap.append(label, input);
+    if (counterEl) {
+      const labelRow = document.createElement('div');
+      labelRow.className = 'field-label-row';
+      labelRow.append(label, counterEl);
+      wrap.append(labelRow, input);
+    } else {
+      wrap.append(label, input);
+    }
     return wrap;
   }
 
@@ -1381,6 +1618,21 @@
       default:
         return null;
     }
+  }
+
+  function isEntrySensitive(entry) {
+    if (!entry) return false;
+    const blurSet = getBlurFieldsSet();
+    if (Array.isArray(entry.subItems) && entry.subItems.length > 0) {
+      const titleCat = getCardTitleBlurCategory(entry);
+      if (titleCat && blurSet.has(titleCat)) return true;
+      return entry.subItems.some((sub) => {
+        const cat = getEntryBlurCategory(entry, sub);
+        return Boolean(cat && blurSet.has(cat));
+      });
+    }
+    const cat = getEntryBlurCategory(entry, null);
+    return Boolean(cat && blurSet.has(cat));
   }
 
   function tagEditBlurCategories() {
@@ -1865,6 +2117,68 @@
     });
   }
 
+  function renderPromptVariantsEditor() {
+    if (!els.promptVariantsList) return;
+    els.promptVariantsList.replaceChildren();
+    const variants = state.profile.prompts.variants || [];
+    variants.forEach((v, idx) => {
+      const card = document.createElement('div');
+      card.className = 'subcard';
+
+      const header = document.createElement('div');
+      header.className = 'subcard-header';
+      const title = document.createElement('h3');
+      title.className = 'subcard-title';
+      title.textContent = `${v.label.trim() || `Variant ${idx + 1}`} (${v.target === 'strengths' ? 'Strengths' : 'Why Join'})`;
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-danger';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', () => {
+        state.profile.prompts.variants.splice(idx, 1);
+        renderPromptVariantsEditor();
+        scheduleProfileSave();
+      });
+      header.append(title, delBtn);
+
+      const targetSelectWrap = document.createElement('div');
+      targetSelectWrap.className = 'field';
+      const targetLbl = document.createElement('label');
+      targetLbl.textContent = 'Applies To Prompt';
+      const targetBtn = document.createElement('button');
+      targetBtn.type = 'button';
+      targetBtn.className = 'btn btn-sm btn-secondary';
+      targetBtn.textContent = v.target === 'strengths' ? "What I'm Good At" : 'Why I Want to Join';
+      targetBtn.addEventListener('click', () => {
+        v.target = v.target === 'strengths' ? 'whyJoin' : 'strengths';
+        renderPromptVariantsEditor();
+        scheduleProfileSave();
+      });
+      targetSelectWrap.append(targetLbl, targetBtn);
+
+      card.append(
+        header,
+        createField('Variant Label', v.label, 'e.g. Startup / Enterprise / AI Focus', {
+          blurCat: 'prompts.custom',
+          onChange: (val) => {
+            v.label = val;
+            title.textContent = `${val.trim() || `Variant ${idx + 1}`} (${v.target === 'strengths' ? 'Strengths' : 'Why Join'})`;
+          }
+        }),
+        targetSelectWrap,
+        createField('Variant Answer', v.answer, 'Write alternate tailored response using {company}, {role}, {topSkills}...', {
+          multiline: true,
+          rows: 2,
+          blurCat: 'prompts.custom',
+          onChange: (val) => {
+            v.answer = val;
+          }
+        })
+      );
+      els.promptVariantsList.appendChild(card);
+    });
+  }
+
   function renderCustomPromptsEditor() {
     els.customPromptsList.replaceChildren();
     state.profile.prompts.customPrompts.forEach((cp, idx) => {
@@ -2312,6 +2626,8 @@
 
     bindStaticField('prompts_whyJoin', () => p.prompts.whyJoin, (v) => (state.profile.prompts.whyJoin = v));
     bindStaticField('prompts_strengths', () => p.prompts.strengths, (v) => (state.profile.prompts.strengths = v));
+    updateCharCounterEl(els.whyJoinCounter, p.prompts.whyJoin);
+    updateCharCounterEl(els.strengthsCounter, p.prompts.strengths);
   }
 
   function renderAllEditors() {
@@ -2322,6 +2638,7 @@
     renderProjectsEditor();
     renderOssEditor();
     renderCertificationsEditor();
+    renderPromptVariantsEditor();
     renderCustomPromptsEditor();
     renderCustomFieldsEditor();
     renderExtraSectionsEditor();
@@ -2369,9 +2686,67 @@
     });
   }
 
+  function renderDuplicateBanner(bannerEl, matches) {
+    if (!bannerEl) return;
+    if (!Array.isArray(matches) || matches.length === 0) {
+      bannerEl.classList.add('hidden');
+      bannerEl.textContent = '';
+      return;
+    }
+    const latest = matches[0];
+    const datePart = latest.appliedAt ? ` on ${latest.appliedAt.slice(0, 10)}` : '';
+    const rolePart = latest.role ? ` (${latest.role})` : '';
+    bannerEl.textContent = `Already logged: ${latest.company}${rolePart}${datePart} · Status: ${latest.status || 'Applied'}`;
+    bannerEl.classList.remove('hidden');
+  }
+
+  function updateDuplicateWarnings() {
+    const tabMatches = Storage.findDuplicateApplications(state.appliedLog, {
+      url: state.activeTabUrl,
+      company: state.context.company,
+      role: state.context.role
+    });
+    renderDuplicateBanner(els.duplicateWarningBanner, tabMatches);
+
+    if (els.appliedDuplicateBanner) {
+      const comp = $('appliedCompanyInput') ? $('appliedCompanyInput').value : '';
+      const role = $('appliedRoleInput') ? $('appliedRoleInput').value : '';
+      const url = $('appliedUrlInput') ? $('appliedUrlInput').value : '';
+      const formMatches =
+        comp || url ? Storage.findDuplicateApplications(state.appliedLog, { company: comp, role, url }) : [];
+      renderDuplicateBanner(els.appliedDuplicateBanner, formMatches);
+    }
+  }
+
+  function renderAppliedStats() {
+    if (!els.appliedStatsRow) return;
+    const stats = Storage.computeAppliedStats(state.appliedLog);
+    els.appliedStatsRow.replaceChildren();
+    const cards = [
+      { label: 'Total', value: String(stats.total) },
+      { label: 'Last 7 Days', value: String(stats.last7Days) },
+      { label: 'Response Rate', value: `${stats.responseRatePct}%` },
+      { label: 'Follow-ups Due', value: String(stats.dueFollowUps) }
+    ];
+    cards.forEach((c) => {
+      const box = document.createElement('div');
+      box.className = 'applied-stat-box';
+      const val = document.createElement('span');
+      val.className = 'applied-stat-value';
+      val.textContent = c.value;
+      const lbl = document.createElement('span');
+      lbl.className = 'applied-stat-label';
+      lbl.textContent = c.label;
+      box.append(val, lbl);
+      els.appliedStatsRow.appendChild(box);
+    });
+  }
+
   function renderAppliedLog() {
     const list = state.appliedLog || [];
     els.appliedCount.textContent = `${list.length} ${list.length === 1 ? 'application' : 'applications'}`;
+    renderAppliedStats();
+    updateDuplicateWarnings();
     els.appliedList.replaceChildren();
 
     if (list.length === 0) {
@@ -2387,6 +2762,7 @@
     const blurCompany = blurSet.has('applied.company');
     const blurMeta = blurSet.has('applied.meta');
     const blurUrl = blurSet.has('applied.url');
+    const todayStr = new Date().toISOString().slice(0, 10);
     list.forEach((item, idx) => {
       const card = document.createElement('div');
       card.className = 'applied-card';
@@ -2408,6 +2784,13 @@
 
       info.append(comp, meta);
 
+      if (Array.isArray(item.stageHistory) && item.stageHistory.length > 1) {
+        const trail = document.createElement('div');
+        trail.className = 'applied-stage-trail';
+        trail.textContent = item.stageHistory.map((st) => `${st.status} (${(st.at || '').slice(5, 10)})`).join(' → ');
+        info.appendChild(trail);
+      }
+
       const safeUrl = safeHttpUrl(item.url);
       if (safeUrl) {
         const link = document.createElement('a');
@@ -2422,6 +2805,30 @@
 
       const actions = document.createElement('div');
       actions.className = 'applied-actions';
+
+      const followBtn = document.createElement('button');
+      followBtn.type = 'button';
+      const isDue = Boolean(
+        item.followUpDate && item.followUpDate <= todayStr && item.status !== 'Offer' && item.status !== 'Rejected'
+      );
+      followBtn.className = `applied-followup-btn${isDue ? ' due' : ''}`;
+      followBtn.textContent = item.followUpDate ? `Follow-up ${item.followUpDate.slice(5)}` : '+ Reminder';
+      followBtn.title = item.notes ? `Notes: ${item.notes}` : 'Set follow-up date & notes';
+      followBtn.addEventListener('click', async () => {
+        const nextDate = await openAppDialog({
+          title: `Follow-up Date (${item.company})`,
+          message: 'Type a date (YYYY-MM-DD) or pick from calendar (leave blank to clear):',
+          showInput: true,
+          showDatePicker: true,
+          defaultValue: item.followUpDate || '',
+          placeholder: 'YYYY-MM-DD',
+          confirmLabel: 'Save Date'
+        });
+        if (nextDate === null) return;
+        item.followUpDate = nextDate.trim();
+        state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+        renderAppliedLog();
+      });
 
       const currentStatus = item.status || 'Applied';
       const statusWrap = document.createElement('div');
@@ -2461,7 +2868,11 @@
 
         optBtn.append(check, stName);
         optBtn.addEventListener('click', async () => {
-          item.status = st;
+          if (item.status !== st) {
+            item.status = st;
+            item.stageHistory = Array.isArray(item.stageHistory) ? item.stageHistory : [];
+            item.stageHistory.push({ status: st, at: new Date().toISOString() });
+          }
           closeAllAppliedStatusMenus();
           state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
           renderAppliedLog();
@@ -2503,19 +2914,20 @@
         renderAppliedLog();
       });
 
-      actions.append(statusWrap, delBtn);
+      actions.append(followBtn, statusWrap, delBtn);
       card.append(info, actions);
       els.appliedList.appendChild(card);
     });
   }
 
-  async function logApplicationEntry(company, role, url) {
+  async function logApplicationEntry(company, role, url, followUpDate) {
     const cleanCompany = String(company || '').trim();
     if (!cleanCompany) {
       showToast('Enter a Company name first', true);
       return;
     }
     const active = getActiveProfileEntry();
+    const nowIso = new Date().toISOString();
     const entry = {
       id: uniqueId('app'),
       company: cleanCompany,
@@ -2523,12 +2935,50 @@
       url: safeHttpUrl(url),
       profileName: active ? active.name : 'Default',
       status: 'Applied',
-      appliedAt: new Date().toISOString()
+      appliedAt: nowIso,
+      followUpDate: typeof followUpDate === 'string' ? followUpDate.trim() : '',
+      notes: '',
+      stageHistory: [{ status: 'Applied', at: nowIso }]
     };
     state.appliedLog.unshift(entry);
     state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
     renderAppliedLog();
     showToast(`Logged ${cleanCompany}`);
+  }
+
+  async function detectJobInfoIntoTarget(targetMode) {
+    const tab = await getScriptableActiveTab('Detect Page');
+    if (!tab) return;
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: Autofill.extractJobInfoFromTab
+      });
+      const info = (results && results[0] && results[0].result) || {};
+      if (targetMode === 'applied') {
+        if ($('appliedCompanyInput') && info.company) $('appliedCompanyInput').value = info.company;
+        if ($('appliedRoleInput') && info.role) $('appliedRoleInput').value = info.role;
+        if ($('appliedUrlInput') && info.url) $('appliedUrlInput').value = info.url;
+        updateDuplicateWarnings();
+      } else {
+        if (info.company) {
+          state.context.company = info.company;
+          els.ctxCompany.value = info.company;
+        }
+        if (info.role) {
+          state.context.role = info.role;
+          els.ctxRole.value = info.role;
+        }
+        if (info.url) state.activeTabUrl = info.url;
+        scheduleContextSave();
+        updateContextIndicator();
+        updateDuplicateWarnings();
+        renderIndexList();
+      }
+      showToast(info.company ? `Detected ${info.company}` : 'Extracted page details');
+    } catch {
+      showToast('Cannot inspect this page (restricted URL)', true);
+    }
   }
 
   function renderJdAnalysis() {
@@ -2614,26 +3064,97 @@
     }
   }
 
+  const BLUR_FIELD_TO_AUTOFILL_KEYS = {
+    'personal.title': ['title'],
+    'personal.name': ['firstName', 'middleName', 'lastName', 'suffix', 'fullName'],
+    'personal.email': ['email'],
+    'personal.mobile': ['mobile'],
+    'personal.dob': ['dob'],
+    'personal.address': ['address'],
+    'personal.city': ['city'],
+    'personal.state': ['state'],
+    'personal.postalCode': ['postalCode'],
+    'personal.country': ['country'],
+    'links.linkedin': ['linkedin'],
+    'links.github': ['github'],
+    'links.portfolio': ['portfolio'],
+    'links.twitter': ['twitter'],
+    'edu.institution': ['university'],
+    'edu.degree': ['degree', 'branch'],
+    'edu.score': ['collegeCgpa', 'tenthScore', 'twelfthScore'],
+    'exp.company': ['currentCompany'],
+    'exp.role': ['currentRole'],
+    'skills.all': ['skills'],
+    'prompts.whyJoin': ['whyJoin'],
+    'prompts.strengths': ['strengths']
+  };
+
   async function handleFillCurrentPage() {
     if (!Autofill) return;
     const tab = await getScriptableActiveTab('Fill');
     if (!tab) return;
     try {
-      const values = Autofill.buildAutofillValues(state.profile, getRenderContext());
       const s = state.settings || {};
+      if (s.autofillOverwrite && s.confirmOverwriteFill) {
+        const proceed = await openAppDialog({
+          title: 'Overwrite Existing Form Values?',
+          message: 'This will replace inputs that already have text on this page.',
+          confirmLabel: 'Overwrite & Fill'
+        });
+        if (!proceed) return;
+      }
+      const renderCtx = getRenderContext();
+      const values = Autofill.buildAutofillValues(state.profile, renderCtx);
+      // Apply active prompt tone variant if selected on Index card
+      if (Array.isArray(state.profile.prompts.variants)) {
+        ['whyJoin', 'strengths'].forEach((k) => {
+          const vid = state.activePromptVariants[k];
+          if (vid && vid !== 'default') {
+            const matchedVar = state.profile.prompts.variants.find((v) => v.id === vid && v.target === k);
+            if (matchedVar && matchedVar.answer) {
+              values[k] = Core.applyTemplate(matchedVar.answer, renderCtx, state.profile).trim();
+            }
+          }
+        });
+      }
       if (s.skipSensitiveAutofill) {
         delete values.mobile;
         delete values.dob;
         delete values.address;
         delete values.postalCode;
       }
+      if (s.skipExperienceAutofill) {
+        [
+          'university',
+          'degree',
+          'branch',
+          'collegeCgpa',
+          'tenthScore',
+          'twelfthScore',
+          'currentCompany',
+          'currentRole',
+          'skills'
+        ].forEach((k) => delete values[k]);
+      }
+      if (s.privacyBlur && s.respectBlurOnAutofill) {
+        const blurredSet = getBlurFieldsSet();
+        blurredSet.forEach((blurId) => {
+          const keys = BLUR_FIELD_TO_AUTOFILL_KEYS[blurId] || [];
+          keys.forEach((k) => delete values[k]);
+        });
+      }
       if (s.autofillPrompts === false) {
         delete values.whyJoin;
         delete values.strengths;
       }
       const rules = Autofill.getSerializableRules();
+      const customRules = (s.autofillMappings || []).map((m) => ({
+        pattern: m.pattern,
+        value: Core.applyTemplate(m.value, renderCtx, state.profile).trim()
+      }));
       const fillOptions = {
-        overwriteExisting: Boolean(s.autofillOverwrite)
+        overwriteExisting: Boolean(s.autofillOverwrite),
+        customRules
       };
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -2643,7 +3164,23 @@
       const res = results && results[0] && results[0].result;
       const count = res && typeof res.filledCount === 'number' ? res.filledCount : 0;
       if (count > 0) {
+        if (s.autoLogOnFill) {
+          let hostCompany = state.context.company.trim();
+          if (!hostCompany && tab.url) {
+            try {
+              hostCompany = new URL(tab.url).hostname.replace(/^www\./, '');
+            } catch {
+              hostCompany = '';
+            }
+          }
+          if (hostCompany) {
+            await logApplicationEntry(hostCompany, state.context.role, tab.url);
+          }
+        }
         showToast(`Filled ${count} ${count === 1 ? 'field' : 'fields'}`);
+        if (s.closePopupAfterFill && !document.body.classList.contains('full-mode')) {
+          setTimeout(() => window.close(), 350);
+        }
       } else {
         showToast(
           fillOptions.overwriteExisting
@@ -2756,6 +3293,18 @@
         els.appDialogConfirmBtn.click();
       }
     });
+
+    if (els.appDialogDatePicker) {
+      els.appDialogDatePicker.addEventListener('change', () => {
+        if (!els.appDialogDatePicker.value) return;
+        els.appDialogInput.value = els.appDialogDatePicker.value;
+        els.appDialogInput.focus();
+      });
+      els.appDialogInput.addEventListener('input', () => {
+        const val = els.appDialogInput.value.trim();
+        els.appDialogDatePicker.value = /^\d{4}-\d{2}-\d{2}$/.test(val) ? val : '';
+      });
+    }
 
     $('newProfileBtn').addEventListener('click', async () => {
       const name = await openAppDialog({
@@ -2949,10 +3498,28 @@
       const compEl = $('appliedCompanyInput');
       const roleEl = $('appliedRoleInput');
       const urlEl = $('appliedUrlInput');
-      await logApplicationEntry(compEl.value, roleEl.value, urlEl.value);
+      const followEl = els.appliedFollowUpInput;
+      await logApplicationEntry(
+        compEl.value,
+        roleEl.value,
+        urlEl.value,
+        followEl ? followEl.value : ''
+      );
       compEl.value = '';
       roleEl.value = '';
       urlEl.value = '';
+      if (followEl) followEl.value = '';
+    });
+
+    if (els.detectJobBtn) {
+      els.detectJobBtn.addEventListener('click', () => detectJobInfoIntoTarget('context'));
+    }
+    if (els.appliedExtractBtn) {
+      els.appliedExtractBtn.addEventListener('click', () => detectJobInfoIntoTarget('applied'));
+    }
+    ['appliedCompanyInput', 'appliedRoleInput', 'appliedUrlInput'].forEach((id) => {
+      const inp = $(id);
+      if (inp) inp.addEventListener('input', updateDuplicateWarnings);
     });
 
     $('exportAppliedCsvBtn').addEventListener('click', () => {
@@ -3034,7 +3601,20 @@
     });
 
     document.addEventListener('keydown', (ev) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        if (state.cmdPaletteOpen) {
+          closeCommandPalette();
+        } else {
+          openCommandPalette();
+        }
+        return;
+      }
       if (ev.key === 'Escape') {
+        if (state.cmdPaletteOpen) {
+          closeCommandPalette();
+          return;
+        }
         if (els.appDialogBackdrop && !els.appDialogBackdrop.classList.contains('hidden')) {
           const isInput = !els.appDialogInput.classList.contains('hidden');
           resolveActiveDialog(isInput ? null : false);
@@ -3115,6 +3695,9 @@
     });
     els.settingsDisableLockBtn.addEventListener('click', handleDisableAppLock);
     els.settingsPrivacyKeyBtn.addEventListener('click', handleChangePrivacyKey);
+    if (els.settingsClearPrivacyKeyBtn) {
+      els.settingsClearPrivacyKeyBtn.addEventListener('click', handleClearPrivacyKey);
+    }
     if (els.blurSelectAllBtn) {
       els.blurSelectAllBtn.addEventListener('click', () => {
         setBlurFieldsSelection(Storage.PRIVACY_BLUR_OPTIONS.map((o) => o.id));
@@ -3135,6 +3718,43 @@
       const wantBlur = els.set_privacyBlur.checked;
       await togglePrivacyBlurWithKey(wantBlur);
     });
+    if (els.toggleBlurPickerBtn) {
+      els.toggleBlurPickerBtn.addEventListener('click', () => {
+        setBlurPickerOpen(!state.blurPickerOpen);
+      });
+    }
+    if (els.set_blockBlurredCopy) {
+      els.set_blockBlurredCopy.addEventListener('change', () => {
+        updateSetting({ blockBlurredCopy: els.set_blockBlurredCopy.checked });
+      });
+    }
+    if (els.set_blurOnOpen) {
+      els.set_blurOnOpen.addEventListener('change', async () => {
+        const wantOnOpen = els.set_blurOnOpen.checked;
+        if (wantOnOpen) {
+          const ok = await ensurePrivacyKeySet();
+          if (!ok) {
+            els.set_blurOnOpen.checked = false;
+            return;
+          }
+        }
+        await updateSetting({ blurOnOpen: wantOnOpen });
+      });
+    }
+    if (els.set_autoLockTimeoutMin) {
+      els.set_autoLockTimeoutMin.addEventListener('change', () => {
+        updateSetting({ autoLockTimeoutMin: Number(els.set_autoLockTimeoutMin.value) });
+      });
+    }
+    if (els.set_copyToastMode) {
+      els.set_copyToastMode.addEventListener('change', () => {
+        const mode = els.set_copyToastMode.value;
+        updateSetting({
+          copyToastMode: mode,
+          redactCopyToasts: mode === 'generic'
+        });
+      });
+    }
     els.set_autoClearClipboardSec.addEventListener('change', () => {
       updateSetting({ autoClearClipboardSec: Number(els.set_autoClearClipboardSec.value) });
     });
@@ -3152,6 +3772,15 @@
     els.set_defaultView.addEventListener('change', () => {
       updateSetting({ defaultView: els.set_defaultView.value });
     });
+    if (els.set_defaultCategory) {
+      els.set_defaultCategory.addEventListener('change', () => {
+        const cat = els.set_defaultCategory.value;
+        state.activeCategory = cat;
+        updateSetting({ defaultCategory: cat });
+        renderCategoryChips();
+        renderIndexList();
+      });
+    }
     els.set_dateFormat.addEventListener('change', async () => {
       state.dateFormat = await Storage.saveDateFormat(els.set_dateFormat.value);
       els.dateFormatSelect.value = state.dateFormat;
@@ -3163,18 +3792,146 @@
     els.set_compactDensity.addEventListener('change', () => {
       updateSetting({ compactDensity: els.set_compactDensity.checked });
     });
+    if (els.set_uiScale) {
+      els.set_uiScale.addEventListener('change', () => {
+        updateSetting({ uiScale: els.set_uiScale.value });
+      });
+    }
+    if (els.set_showCategoryBar) {
+      els.set_showCategoryBar.addEventListener('change', () => {
+        updateSetting({ showCategoryBar: els.set_showCategoryBar.checked });
+      });
+    }
+    if (els.set_openContextOnStart) {
+      els.set_openContextOnStart.addEventListener('change', () => {
+        updateSetting({ openContextOnStart: els.set_openContextOnStart.checked });
+      });
+    }
     els.set_showShortcutBadges.addEventListener('change', () => {
       updateSetting({ showShortcutBadges: els.set_showShortcutBadges.checked });
     });
+    if (els.set_expandMultilineByDefault) {
+      els.set_expandMultilineByDefault.addEventListener('change', () => {
+        state.expandedIds.clear();
+        state.collapsedIds.clear();
+        updateSetting({ expandMultilineByDefault: els.set_expandMultilineByDefault.checked });
+      });
+    }
+    if (els.set_hideEmptyFields) {
+      els.set_hideEmptyFields.addEventListener('change', () => {
+        updateSetting({ hideEmptyFields: els.set_hideEmptyFields.checked });
+      });
+    }
     els.set_wideView.addEventListener('change', () => {
       updateSetting({ wideView: els.set_wideView.checked });
     });
     els.set_autofillPrompts.addEventListener('change', () => {
       updateSetting({ autofillPrompts: els.set_autofillPrompts.checked });
     });
+    if (els.set_trimCopiedText) {
+      els.set_trimCopiedText.addEventListener('change', () => {
+        updateSetting({ trimCopiedText: els.set_trimCopiedText.checked });
+      });
+    }
+    if (els.set_singleLineCopy) {
+      els.set_singleLineCopy.addEventListener('change', () => {
+        updateSetting({ singleLineCopy: els.set_singleLineCopy.checked });
+      });
+    }
+    if (els.set_enableNumberShortcuts) {
+      els.set_enableNumberShortcuts.addEventListener('change', () => {
+        updateSetting({ enableNumberShortcuts: els.set_enableNumberShortcuts.checked });
+      });
+    }
     els.set_autofillOverwrite.addEventListener('change', () => {
       updateSetting({ autofillOverwrite: els.set_autofillOverwrite.checked });
     });
+    if (els.set_confirmOverwriteFill) {
+      els.set_confirmOverwriteFill.addEventListener('change', () => {
+        updateSetting({ confirmOverwriteFill: els.set_confirmOverwriteFill.checked });
+      });
+    }
+    if (els.set_closePopupAfterFill) {
+      els.set_closePopupAfterFill.addEventListener('change', () => {
+        updateSetting({ closePopupAfterFill: els.set_closePopupAfterFill.checked });
+      });
+    }
+    if (els.set_autoLogOnFill) {
+      els.set_autoLogOnFill.addEventListener('change', () => {
+        updateSetting({ autoLogOnFill: els.set_autoLogOnFill.checked });
+      });
+    }
+    if (els.set_respectBlurOnAutofill) {
+      els.set_respectBlurOnAutofill.addEventListener('change', () => {
+        updateSetting({ respectBlurOnAutofill: els.set_respectBlurOnAutofill.checked });
+      });
+    }
+    if (els.set_skipExperienceAutofill) {
+      els.set_skipExperienceAutofill.addEventListener('change', () => {
+        updateSetting({ skipExperienceAutofill: els.set_skipExperienceAutofill.checked });
+      });
+    }
+    if (els.set_autoSwitchProfileByDomain) {
+      els.set_autoSwitchProfileByDomain.addEventListener('change', () => {
+        updateSetting({ autoSwitchProfileByDomain: els.set_autoSwitchProfileByDomain.checked });
+      });
+    }
+    if (els.clearClipboardNowBtn) {
+      els.clearClipboardNowBtn.addEventListener('click', clearClipboardImmediately);
+    }
+    if (els.toggleContextMenuPickerBtn) {
+      els.toggleContextMenuPickerBtn.addEventListener('click', () => {
+        setContextMenuPickerOpen(!state.contextMenuPickerOpen);
+      });
+    }
+    if (els.addAutofillMappingBtn) {
+      els.addAutofillMappingBtn.addEventListener('click', () => {
+        const list = Array.isArray(state.settings.autofillMappings)
+          ? [...state.settings.autofillMappings]
+          : [];
+        list.push({ id: uniqueId('map'), pattern: 'work authorization', value: 'Authorized to work' });
+        updateSetting({ autofillMappings: list });
+      });
+    }
+    if (els.addDomainRuleBtn) {
+      els.addDomainRuleBtn.addEventListener('click', () => {
+        const list = Array.isArray(state.settings.domainProfileRules)
+          ? [...state.settings.domainProfileRules]
+          : [];
+        const firstProf = (state.profilesStore.profiles && state.profilesStore.profiles[0]) || { id: 'default' };
+        list.push({ id: uniqueId('dom'), hostPattern: 'greenhouse.io', profileId: firstProf.id });
+        updateSetting({ domainProfileRules: list });
+      });
+    }
+    if (els.cmdPaletteBtn) {
+      els.cmdPaletteBtn.addEventListener('click', openCommandPalette);
+    }
+    if (els.cmdPaletteBackdrop) {
+      els.cmdPaletteBackdrop.addEventListener('click', (ev) => {
+        if (ev.target === els.cmdPaletteBackdrop) closeCommandPalette();
+      });
+    }
+    if (els.cmdPaletteInput) {
+      els.cmdPaletteInput.addEventListener('input', () => {
+        state.cmdSelectedIndex = 0;
+        renderCommandPaletteList();
+      });
+      els.cmdPaletteInput.addEventListener('keydown', (ev) => {
+        const items = getCommandPaletteItems();
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          state.cmdSelectedIndex = Math.min(Math.max(0, items.length - 1), state.cmdSelectedIndex + 1);
+          renderCommandPaletteList();
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          state.cmdSelectedIndex = Math.max(0, state.cmdSelectedIndex - 1);
+          renderCommandPaletteList();
+        } else if (ev.key === 'Enter' && items[state.cmdSelectedIndex]) {
+          ev.preventDefault();
+          executeCommandPaletteItem(items[state.cmdSelectedIndex]);
+        }
+      });
+    }
     els.resetSettingsBtn.addEventListener('click', async () => {
       if (state.settings && state.settings.privacyBlur) {
         const unlocked = await promptTurnOffPrivacyBlur('Enter your Privacy Key to disable Privacy Blur before resetting preferences.');
@@ -3452,6 +4209,41 @@
       showToast('Downloaded empty Excel/CSV template');
     });
 
+    if (els.addVariantBtn) {
+      els.addVariantBtn.addEventListener('click', () => {
+        state.profile.prompts.variants = state.profile.prompts.variants || [];
+        state.profile.prompts.variants.push({
+          id: uniqueId('var'),
+          target: 'whyJoin',
+          label: '',
+          answer: ''
+        });
+        renderPromptVariantsEditor();
+        scheduleProfileSave();
+      });
+    }
+    if (els.addCoverLetterStarterBtn) {
+      els.addCoverLetterStarterBtn.addEventListener('click', () => {
+        state.profile.prompts.customPrompts.push({
+          id: uniqueId('prm'),
+          title: 'Short Cover Letter ({company})',
+          answer:
+            'Hi {company} team,\n\nI am {fullName}, a {university} graduate ({cgpa}) experienced in {topSkills}. I am excited to apply for the {role} role and bring strong ownership and production reliability.\n\nThank you,\n{fullName}'
+        });
+        renderCustomPromptsEditor();
+        scheduleProfileSave();
+        showToast('Added cover letter snippet');
+      });
+    }
+    const whyJoinInp = $('prompts_whyJoin');
+    if (whyJoinInp) {
+      whyJoinInp.addEventListener('input', () => updateCharCounterEl(els.whyJoinCounter, whyJoinInp.value));
+    }
+    const strengthsInp = $('prompts_strengths');
+    if (strengthsInp) {
+      strengthsInp.addEventListener('input', () => updateCharCounterEl(els.strengthsCounter, strengthsInp.value));
+    }
+
     $('exportJsonBtn').addEventListener('click', () => {
       downloadTextFile(
         Storage.serializeExport(state.profile),
@@ -3460,6 +4252,17 @@
       );
       showToast('Exported JSON backup');
     });
+
+    if (els.exportPublicJsonBtn) {
+      els.exportPublicJsonBtn.addEventListener('click', () => {
+        downloadTextFile(
+          Storage.serializePublicExport(state.profile, Array.from(getBlurFieldsSet())),
+          `copydeck-public-${new Date().toISOString().slice(0, 10)}.json`,
+          'application/json'
+        );
+        showToast('Exported public sanitized JSON');
+      });
+    }
 
     $('exportEncryptedBtn').addEventListener('click', async () => {
       const passphrase = await getBackupPassphraseOrPrompt('Encrypt Backup', 'Encrypt');
@@ -3645,12 +4448,15 @@
       }
 
       if (!isInput && !ev.metaKey && !ev.ctrlKey && !ev.altKey && /^[1-9]$/.test(ev.key)) {
+        if (state.settings && state.settings.enableNumberShortcuts === false) return;
         const { filtered } = getFilteredEntries();
         const targetEntry = filtered[Number(ev.key) - 1];
         if (targetEntry) {
           ev.preventDefault();
           state.focusedIndex = Number(ev.key) - 1;
-          copyText(targetEntry.value, targetEntry.id, targetEntry.title || targetEntry.label);
+          copyText(targetEntry.value, targetEntry.id, targetEntry.title || targetEntry.label, {
+            sensitive: isEntrySensitive(targetEntry)
+          });
         }
         return;
       }
@@ -3684,7 +4490,7 @@
         ev.preventDefault();
         const item = filtered[state.focusedIndex];
         if (item) {
-          copyText(item.value, item.id, item.label);
+          copyText(item.value, item.id, item.label, { sensitive: isEntrySensitive(item) });
         }
       }
     });
@@ -3763,8 +4569,57 @@
       return false;
     }
     await Storage.setPrivacyKey(k1);
+    refreshPrivacyKeyControls();
     showToast('Privacy Key saved');
     return true;
+  }
+
+  async function handleClearPrivacyKey() {
+    if (await Storage.isAppLockEnabled()) {
+      showToast('Disable App Lock to clear the shared passphrase', true);
+      return;
+    }
+    const current = await openAppDialog({
+      title: 'Clear Privacy Key',
+      message: 'Enter your current Privacy Key to remove key protection from Privacy Blur.',
+      showInput: true,
+      inputType: 'password',
+      placeholder: 'Current Privacy Key',
+      confirmLabel: 'Clear Key',
+      danger: true
+    });
+    if (!current) return;
+    try {
+      await Storage.clearPrivacyKey(current);
+      if (state.settings && state.settings.blurOnOpen) {
+        await updateSetting({ blurOnOpen: false });
+      }
+      refreshPrivacyKeyControls();
+      showToast('Privacy Key cleared');
+    } catch {
+      showToast('Incorrect Privacy Key', true);
+    }
+  }
+
+  async function refreshPrivacyKeyControls() {
+    if (!els.settingsClearPrivacyKeyBtn) return;
+    const [lockEnabled, hasKey] = await Promise.all([
+      Storage.isAppLockEnabled(),
+      Storage.hasPrivacyKey()
+    ]);
+    els.settingsClearPrivacyKeyBtn.classList.toggle('hidden', lockEnabled || !hasKey);
+  }
+
+  function resetAutoLockTimer() {
+    clearTimeout(state.autoLockTimer);
+    const mins = Number(state.settings && state.settings.autoLockTimeoutMin) || 0;
+    if (!mins || !state.appLockEnabled) return;
+    if (els.lockOverlay && !els.lockOverlay.classList.contains('hidden')) return;
+    state.autoLockTimer = setTimeout(() => {
+      if (state.appLockEnabled) {
+        lockVaultNow();
+      }
+    }, mins * 60 * 1000);
   }
 
   async function handleChangePrivacyKey() {
@@ -3906,22 +4761,41 @@
     await setBlurFieldsSelection(next);
   }
 
+  function setBlurPickerOpen(open) {
+    state.blurPickerOpen = Boolean(open);
+    if (els.blurPickerBody) {
+      els.blurPickerBody.classList.toggle('hidden', !state.blurPickerOpen);
+    }
+    if (els.toggleBlurPickerBtn) {
+      els.toggleBlurPickerBtn.setAttribute('aria-expanded', String(state.blurPickerOpen));
+    }
+  }
+
   function renderPrivacyBlurChips() {
     if (!els.privacyBlurChips || !Array.isArray(Storage.PRIVACY_BLUR_GROUPS)) return;
     const activeSet = getBlurFieldsSet();
+    if (els.blurSummaryPill && Array.isArray(Storage.PRIVACY_BLUR_OPTIONS)) {
+      els.blurSummaryPill.textContent = `${activeSet.size}/${Storage.PRIVACY_BLUR_OPTIONS.length}`;
+    }
     els.privacyBlurChips.replaceChildren();
     Storage.PRIVACY_BLUR_GROUPS.forEach((group) => {
+      const isExpanded = state.expandedBlurGroups.has(group.id);
       const groupWrap = document.createElement('div');
-      groupWrap.className = 'blur-group';
+      groupWrap.className = `blur-group${isExpanded ? ' expanded' : ''}`;
 
       const selectedCount = group.fields.filter((f) => activeSet.has(f.id)).length;
       const allSelected = selectedCount === group.fields.length;
 
       const header = document.createElement('div');
       header.className = 'blur-group-header';
+      header.setAttribute('role', 'button');
+      header.tabIndex = 0;
+      header.setAttribute('aria-expanded', String(isExpanded));
 
       const titleWrap = document.createElement('div');
       titleWrap.className = 'blur-group-title-wrap';
+
+      const chevron = createSvgFromSpecs(['<path d="m9 6 6 6-6 6"/>'], 'blur-group-chevron');
 
       const title = document.createElement('span');
       title.className = 'blur-group-title';
@@ -3931,18 +4805,37 @@
       count.className = 'blur-group-count';
       count.textContent = `${selectedCount}/${group.fields.length}`;
 
-      titleWrap.append(title, count);
+      titleWrap.append(chevron, title, count);
 
       const groupToggleBtn = document.createElement('button');
       groupToggleBtn.type = 'button';
       groupToggleBtn.className = `blur-group-toggle${allSelected ? ' active' : ''}`;
       groupToggleBtn.textContent = allSelected ? 'Section ✓' : 'Blur section';
-      groupToggleBtn.addEventListener('click', () => handleToggleBlurGroup(group));
+      groupToggleBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        handleToggleBlurGroup(group);
+      });
 
       header.append(titleWrap, groupToggleBtn);
 
+      const toggleGroupExpand = () => {
+        if (state.expandedBlurGroups.has(group.id)) {
+          state.expandedBlurGroups.delete(group.id);
+        } else {
+          state.expandedBlurGroups.add(group.id);
+        }
+        renderPrivacyBlurChips();
+      };
+      header.addEventListener('click', toggleGroupExpand);
+      header.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          toggleGroupExpand();
+        }
+      });
+
       const chipsGrid = document.createElement('div');
-      chipsGrid.className = 'blur-group-chips';
+      chipsGrid.className = `blur-group-chips${isExpanded ? '' : ' hidden'}`;
 
       group.fields.forEach((opt) => {
         const active = activeSet.has(opt.id);
@@ -4015,8 +4908,20 @@
     applyWideView(s.wideView);
     document.body.classList.toggle('compact-density', Boolean(s.compactDensity));
     document.body.classList.toggle('hide-shortcuts', s.showShortcutBadges === false);
+    document.body.classList.toggle('hide-category-bar', s.showCategoryBar === false);
+    document.documentElement.setAttribute('data-ui-scale', s.uiScale || 'default');
 
     if (els.set_privacyBlur) els.set_privacyBlur.checked = Boolean(s.privacyBlur);
+    if (els.set_blockBlurredCopy) els.set_blockBlurredCopy.checked = Boolean(s.blockBlurredCopy);
+    if (els.set_blurOnOpen) els.set_blurOnOpen.checked = Boolean(s.blurOnOpen);
+    if (els.set_autoLockTimeoutMin) {
+      els.set_autoLockTimeoutMin.value = String(s.autoLockTimeoutMin || 0);
+      syncCustomSelect(els.set_autoLockTimeoutMin);
+    }
+    if (els.set_copyToastMode) {
+      els.set_copyToastMode.value = s.copyToastMode || (s.redactCopyToasts ? 'generic' : 'full');
+      syncCustomSelect(els.set_copyToastMode);
+    }
     if (els.set_autoClearClipboardSec) {
       els.set_autoClearClipboardSec.value = String(s.autoClearClipboardSec || 0);
       syncCustomSelect(els.set_autoClearClipboardSec);
@@ -4035,18 +4940,317 @@
       els.set_defaultView.value = s.defaultView || 'index';
       syncCustomSelect(els.set_defaultView);
     }
+    if (els.set_defaultCategory) {
+      els.set_defaultCategory.value = s.defaultCategory || 'all';
+      syncCustomSelect(els.set_defaultCategory);
+    }
     if (els.set_dateFormat) {
       els.set_dateFormat.value = state.dateFormat || 'YYYY-MM-DD';
       syncCustomSelect(els.set_dateFormat);
+    }
+    if (els.set_uiScale) {
+      els.set_uiScale.value = s.uiScale || 'default';
+      syncCustomSelect(els.set_uiScale);
     }
     if (els.set_compactDensity) els.set_compactDensity.checked = Boolean(s.compactDensity);
     if (els.set_showShortcutBadges) {
       els.set_showShortcutBadges.checked = s.showShortcutBadges !== false;
     }
+    if (els.set_showCategoryBar) {
+      els.set_showCategoryBar.checked = s.showCategoryBar !== false;
+    }
+    if (els.set_openContextOnStart) {
+      els.set_openContextOnStart.checked = Boolean(s.openContextOnStart);
+    }
+    if (els.set_expandMultilineByDefault) {
+      els.set_expandMultilineByDefault.checked = Boolean(s.expandMultilineByDefault);
+    }
+    if (els.set_hideEmptyFields) {
+      els.set_hideEmptyFields.checked = Boolean(s.hideEmptyFields);
+    }
     if (els.set_wideView) els.set_wideView.checked = Boolean(s.wideView);
+    if (els.set_trimCopiedText) {
+      els.set_trimCopiedText.checked = s.trimCopiedText !== false;
+    }
+    if (els.set_singleLineCopy) els.set_singleLineCopy.checked = Boolean(s.singleLineCopy);
+    if (els.set_enableNumberShortcuts) {
+      els.set_enableNumberShortcuts.checked = s.enableNumberShortcuts !== false;
+    }
     if (els.set_autofillPrompts) els.set_autofillPrompts.checked = s.autofillPrompts !== false;
     if (els.set_autofillOverwrite) els.set_autofillOverwrite.checked = Boolean(s.autofillOverwrite);
+    if (els.set_confirmOverwriteFill) {
+      els.set_confirmOverwriteFill.checked = Boolean(s.confirmOverwriteFill);
+    }
+    if (els.set_closePopupAfterFill) {
+      els.set_closePopupAfterFill.checked = Boolean(s.closePopupAfterFill);
+    }
+    if (els.set_autoLogOnFill) els.set_autoLogOnFill.checked = Boolean(s.autoLogOnFill);
+    if (els.set_respectBlurOnAutofill) {
+      els.set_respectBlurOnAutofill.checked = Boolean(s.respectBlurOnAutofill);
+    }
+    if (els.set_skipExperienceAutofill) {
+      els.set_skipExperienceAutofill.checked = Boolean(s.skipExperienceAutofill);
+    }
+    if (els.set_autoSwitchProfileByDomain) {
+      els.set_autoSwitchProfileByDomain.checked = s.autoSwitchProfileByDomain !== false;
+    }
+    setBlurPickerOpen(state.blurPickerOpen);
+    setContextMenuPickerOpen(state.contextMenuPickerOpen);
     renderPrivacyBlurChips();
+    renderContextMenuChips();
+    renderAutofillMappingsEditor();
+    renderDomainRulesEditor();
+    resetAutoLockTimer();
+  }
+
+  async function clearClipboardImmediately() {
+    clearTimeout(state.clipboardClearTimer);
+    state.lastCopiedText = '';
+    try {
+      await writeClipboardText('');
+      showToast('Clipboard cleared');
+    } catch {
+      showToast('Could not clear clipboard', true);
+    }
+  }
+
+  function setContextMenuPickerOpen(open) {
+    state.contextMenuPickerOpen = Boolean(open);
+    if (els.contextMenuPickerBody) {
+      els.contextMenuPickerBody.classList.toggle('hidden', !state.contextMenuPickerOpen);
+    }
+    if (els.toggleContextMenuPickerBtn) {
+      els.toggleContextMenuPickerBtn.setAttribute('aria-expanded', String(state.contextMenuPickerOpen));
+    }
+  }
+
+  function renderContextMenuChips() {
+    if (!els.contextMenuChips || !Array.isArray(Storage.CONTEXT_MENU_OPTIONS)) return;
+    const selected =
+      state.settings && Array.isArray(state.settings.contextMenuFields)
+        ? state.settings.contextMenuFields
+        : Storage.CONTEXT_MENU_OPTIONS.map((o) => o.id);
+    const activeSet = new Set(selected);
+    if (els.contextMenuSummaryPill) {
+      els.contextMenuSummaryPill.textContent = `${activeSet.size}/${Storage.CONTEXT_MENU_OPTIONS.length}`;
+    }
+    els.contextMenuChips.replaceChildren();
+    Storage.CONTEXT_MENU_OPTIONS.forEach((opt) => {
+      const active = activeSet.has(opt.id);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `blur-chip${active ? ' active' : ''}`;
+      chip.setAttribute('aria-pressed', String(active));
+      const check = document.createElement('span');
+      check.textContent = active ? '✓' : '+';
+      const lbl = document.createElement('span');
+      lbl.textContent = opt.label;
+      chip.append(check, lbl);
+      chip.addEventListener('click', () => {
+        const next = active
+          ? selected.filter((id) => id !== opt.id)
+          : [...selected, opt.id];
+        updateSetting({ contextMenuFields: next });
+      });
+      els.contextMenuChips.appendChild(chip);
+    });
+  }
+
+  function renderAutofillMappingsEditor() {
+    if (!els.autofillMappingsList) return;
+    els.autofillMappingsList.replaceChildren();
+    const list = (state.settings && state.settings.autofillMappings) || [];
+    list.forEach((m, idx) => {
+      const row = document.createElement('div');
+      row.className = 'rule-item-row';
+      const patInp = document.createElement('input');
+      patInp.type = 'text';
+      patInp.value = m.pattern || '';
+      patInp.placeholder = 'Keyword (e.g. work authorization)';
+      patInp.addEventListener('change', () => {
+        const next = [...list];
+        next[idx] = { ...m, pattern: patInp.value.trim() };
+        updateSetting({ autofillMappings: next });
+      });
+      const valInp = document.createElement('input');
+      valInp.type = 'text';
+      valInp.value = m.value || '';
+      valInp.placeholder = 'Answer (supports {company})';
+      valInp.addEventListener('change', () => {
+        const next = [...list];
+        next[idx] = { ...m, value: valInp.value };
+        updateSetting({ autofillMappings: next });
+      });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-danger';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', () => {
+        updateSetting({ autofillMappings: list.filter((_, i) => i !== idx) });
+      });
+      row.append(patInp, valInp, delBtn);
+      els.autofillMappingsList.appendChild(row);
+    });
+  }
+
+  function renderDomainRulesEditor() {
+    if (!els.domainProfileRulesList) return;
+    els.domainProfileRulesList.replaceChildren();
+    const rules = (state.settings && state.settings.domainProfileRules) || [];
+    const profiles = (state.profilesStore && state.profilesStore.profiles) || [];
+    rules.forEach((r, idx) => {
+      const row = document.createElement('div');
+      row.className = 'rule-item-row';
+      const hostInp = document.createElement('input');
+      hostInp.type = 'text';
+      hostInp.value = r.hostPattern || '';
+      hostInp.placeholder = 'Domain (e.g. greenhouse.io)';
+      hostInp.addEventListener('change', () => {
+        const next = [...rules];
+        next[idx] = { ...r, hostPattern: hostInp.value.trim().toLowerCase() };
+        updateSetting({ domainProfileRules: next });
+      });
+      const profBtn = document.createElement('button');
+      profBtn.type = 'button';
+      profBtn.className = 'btn btn-sm btn-secondary';
+      const currentIdx = Math.max(
+        0,
+        profiles.findIndex((p) => p.id === r.profileId)
+      );
+      const currentProf = profiles[currentIdx] || profiles[0];
+      profBtn.textContent = currentProf ? `Profile: ${currentProf.name}` : 'Default';
+      profBtn.title = 'Click to cycle profile';
+      profBtn.addEventListener('click', () => {
+        if (profiles.length === 0) return;
+        const nextProf = profiles[(currentIdx + 1) % profiles.length];
+        const next = [...rules];
+        next[idx] = { ...r, profileId: nextProf.id };
+        updateSetting({ domainProfileRules: next });
+      });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-danger';
+      delBtn.textContent = 'Remove';
+      delBtn.addEventListener('click', () => {
+        updateSetting({ domainProfileRules: rules.filter((_, i) => i !== idx) });
+      });
+      row.append(hostInp, profBtn, delBtn);
+      els.domainProfileRulesList.appendChild(row);
+    });
+  }
+
+  function getCommandPaletteItems() {
+    const q = els.cmdPaletteInput ? els.cmdPaletteInput.value.trim().toLowerCase() : '';
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const matchesQ = (text) => tokens.every((t) => Core.tokenMatchesText(t, text.toLowerCase()));
+
+    const items = [];
+    const actions = [
+      { id: 'act.fill', title: '1-Click Fill Current Page', sub: 'Autofill visible inputs on active tab', kind: 'Action', run: handleFillCurrentPage },
+      { id: 'act.detect', title: 'Detect Page Job Info', sub: 'Extract Company, Role & URL into Context', kind: 'Action', run: () => detectJobInfoIntoTarget('context') },
+      { id: 'act.blur', title: document.body.classList.contains('privacy-blur') ? 'Turn Off Privacy Blur' : 'Turn On Privacy Blur', sub: 'Hide & lock selected fields', kind: 'Action', run: () => togglePrivacyBlurWithKey(!document.body.classList.contains('privacy-blur')) },
+      { id: 'act.clearclip', title: 'Clear Clipboard Now', sub: 'Wipe copied text immediately', kind: 'Action', run: clearClipboardImmediately },
+      { id: 'act.settings', title: 'Open Settings', sub: 'Privacy, display, copy & autofill preferences', kind: 'Navigate', run: openSettingsView },
+      { id: 'act.applied', title: 'Open Applied Tracker', sub: 'View stats, stage history & reminders', kind: 'Navigate', run: () => setMode('applied') },
+      { id: 'act.edit', title: 'Open Edit Data', sub: 'Modify your saved profile fields', kind: 'Navigate', run: () => setMode('edit') }
+    ];
+    actions.forEach((a) => {
+      if (matchesQ(`${a.title} ${a.sub} ${a.kind}`)) items.push(a);
+    });
+
+    (state.profilesStore.profiles || []).forEach((p) => {
+      if (p.id !== state.profilesStore.activeProfileId && matchesQ(`switch profile ${p.name}`)) {
+        items.push({
+          id: `prof.${p.id}`,
+          title: `Switch Profile: ${p.name}`,
+          sub: 'Activate this career profile',
+          kind: 'Profile',
+          run: () => selectProfileById(p.id)
+        });
+      }
+    });
+
+    const entries = Core.buildUniversalIndex(state.profile, getRenderContext());
+    entries.forEach((entry) => {
+      if (Array.isArray(entry.subItems) && entry.subItems.length > 0) {
+        entry.subItems.forEach((sub) => {
+          const title = `${entry.title || entry.label} — ${sub.label}`;
+          if (matchesQ(`${title} ${sub.value}`)) {
+            items.push({
+              id: `copy.${sub.id}`,
+              title,
+              sub: String(sub.displayValue || sub.value).slice(0, 80),
+              kind: 'Copy',
+              run: () => copyText(sub.value, sub.id, title, { sensitive: getBlurFieldsSet().has(getEntryBlurCategory(entry, sub)) })
+            });
+          }
+        });
+      } else if (matchesQ(`${entry.label} ${entry.value}`)) {
+        items.push({
+          id: `copy.${entry.id}`,
+          title: entry.label,
+          sub: String(entry.value).slice(0, 80),
+          kind: 'Copy',
+          run: () => copyText(entry.value, entry.id, entry.label, { sensitive: isEntrySensitive(entry) })
+        });
+      }
+    });
+    return items.slice(0, 40);
+  }
+
+  function renderCommandPaletteList() {
+    if (!els.cmdPaletteList) return;
+    const items = getCommandPaletteItems();
+    if (state.cmdSelectedIndex >= items.length) {
+      state.cmdSelectedIndex = Math.max(0, items.length - 1);
+    }
+    els.cmdPaletteList.replaceChildren();
+    items.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.role = 'option';
+      btn.className = `cmd-item${idx === state.cmdSelectedIndex ? ' active' : ''}`;
+      const main = document.createElement('span');
+      main.className = 'cmd-item-main';
+      const t = document.createElement('span');
+      t.className = 'cmd-item-title';
+      t.textContent = item.title;
+      const s = document.createElement('span');
+      s.className = 'cmd-item-sub';
+      s.textContent = item.sub;
+      main.append(t, s);
+      const kind = document.createElement('span');
+      kind.className = 'cmd-item-kind';
+      kind.textContent = item.kind;
+      btn.append(main, kind);
+      btn.addEventListener('click', () => executeCommandPaletteItem(item));
+      els.cmdPaletteList.appendChild(btn);
+    });
+  }
+
+  function executeCommandPaletteItem(item) {
+    closeCommandPalette();
+    if (item && typeof item.run === 'function') {
+      item.run();
+    }
+  }
+
+  function openCommandPalette() {
+    if (!els.cmdPaletteBackdrop) return;
+    state.cmdPaletteOpen = true;
+    state.cmdSelectedIndex = 0;
+    els.cmdPaletteBackdrop.classList.remove('hidden');
+    if (els.cmdPaletteInput) {
+      els.cmdPaletteInput.value = '';
+      renderCommandPaletteList();
+      els.cmdPaletteInput.focus();
+    }
+  }
+
+  function closeCommandPalette() {
+    if (!els.cmdPaletteBackdrop) return;
+    state.cmdPaletteOpen = false;
+    els.cmdPaletteBackdrop.classList.add('hidden');
   }
 
   async function updateSetting(patch) {
@@ -4058,7 +5262,9 @@
     if (
       patch &&
       (Object.prototype.hasOwnProperty.call(patch, 'privacyBlur') ||
-        Object.prototype.hasOwnProperty.call(patch, 'privacyBlurFields'))
+        Object.prototype.hasOwnProperty.call(patch, 'privacyBlurFields') ||
+        Object.prototype.hasOwnProperty.call(patch, 'expandMultilineByDefault') ||
+        Object.prototype.hasOwnProperty.call(patch, 'hideEmptyFields'))
     ) {
       renderIndexList();
       renderAppliedLog();
@@ -4066,7 +5272,7 @@
   }
 
   function setSettingsTab(tab) {
-    const validTabs = new Set(['privacy', 'appearance', 'autofill']);
+    const validTabs = new Set(['privacy', 'appearance', 'copy', 'autofill']);
     const next = validTabs.has(tab) ? tab : 'privacy';
     state.activeSettingsTab = next;
     document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
@@ -4093,6 +5299,7 @@
 
   function renderAppLockStatus(status) {
     const enabled = Boolean(status && status.enabled);
+    state.appLockEnabled = enabled;
     const badgePairs = [
       [els.appLockStatusBadge, els.enableAppLockBtn, els.changeAppLockBtn, els.lockNowBtn, els.disableAppLockBtn],
       [els.settingsLockBadge, els.settingsEnableLockBtn, els.settingsChangeLockBtn, els.settingsLockNowBtn, els.settingsDisableLockBtn]
@@ -4111,6 +5318,8 @@
       els.lockAppBtn.classList.toggle('active', enabled);
       els.lockAppBtn.title = enabled ? 'Lock CopyDeck Vault Now' : 'Enable App Lock (At-Rest Encryption)';
     }
+    refreshPrivacyKeyControls();
+    resetAutoLockTimer();
   }
 
   async function handleEnableAppLock(isChange) {
@@ -4222,13 +5431,18 @@
       els.expandLayoutBtn.classList.remove('hidden');
     }
 
-    const [theme, dateFormat, lockStatus, loadedSettings] = await Promise.all([
+    const [theme, dateFormat, lockStatus, loadedSettings, hasKey] = await Promise.all([
       Storage.loadTheme(),
       Storage.loadDateFormat(),
       Storage.getAppLockStatus(),
-      Storage.loadSettings()
+      Storage.loadSettings(),
+      Storage.hasPrivacyKey()
     ]);
     state.settings = loadedSettings;
+    if (state.settings.blurOnOpen && hasKey && !state.settings.privacyBlur) {
+      state.settings = await Storage.saveSettings({ ...state.settings, privacyBlur: true });
+    }
+    state.activeCategory = state.settings.defaultCategory || 'all';
     state.dateFormat = dateFormat;
     applyTheme(theme);
     applySettingsToUi();
@@ -4253,8 +5467,35 @@
       Storage.loadContext(),
       Storage.loadAppliedLog()
     ]);
+    if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+      try {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        const tabUrl = tabs && tabs[0] && tabs[0].url ? tabs[0].url : '';
+        state.activeTabUrl = tabUrl;
+        if (tabUrl && state.settings.autoSwitchProfileByDomain !== false) {
+          const lowerUrl = tabUrl.toLowerCase();
+          const hit = (state.settings.domainProfileRules || []).find(
+            (r) => r.hostPattern && lowerUrl.includes(r.hostPattern.toLowerCase())
+          );
+          if (hit && hit.profileId && hit.profileId !== profilesStore.activeProfileId) {
+            const exists = (profilesStore.profiles || []).some((p) => p.id === hit.profileId);
+            if (exists) {
+              profilesStore.activeProfileId = hit.profileId;
+              await Storage.saveProfilesStore(profilesStore);
+            }
+          }
+        }
+      } catch {
+        // ignore tab query errors in non-tab contexts
+      }
+    }
     hydrateUnlockedVault(profilesStore, context, dateFormat, appliedLog);
+    if (state.settings.openContextOnStart) {
+      setContextOpen(true);
+    }
     applySettingsToUi();
+    document.addEventListener('pointerdown', resetAutoLockTimer, { passive: true });
+    document.addEventListener('keydown', resetAutoLockTimer, { passive: true });
     setMode(requestedMode);
     if (requestedMode === 'index') {
       els.searchInput.focus();
