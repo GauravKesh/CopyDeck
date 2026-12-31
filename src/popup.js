@@ -35,7 +35,13 @@
     cmdPaletteOpen: false,
     cmdSelectedIndex: 0,
     activeTabUrl: '',
+    activeTabId: null,
+    currentWindowId: null,
     copiedId: null,
+    appliedFilterStatus: 'all',
+    appliedSearchQuery: '',
+    appliedViewMode: 'list',
+    collapsedEditSections: new Set(),
     saveTimer: null,
     profileDirty: false,
     saveInFlightPromise: null,
@@ -69,7 +75,21 @@
     els.themeToggleBtn = $('themeToggleBtn');
     els.openFullBtn = $('openFullBtn');
     els.expandLayoutBtn = $('expandLayoutBtn');
+    els.openSidePanelBtn = $('openSidePanelBtn');
+    els.openHelpBtn = $('openHelpBtn');
     els.openSettingsBtn = $('openSettingsBtn');
+    els.topbarActions = $('topbarActions');
+    els.topbarOverflowWrap = $('topbarOverflowWrap');
+    els.topbarOverflowBtn = $('topbarOverflowBtn');
+    els.topbarOverflowMenu = $('topbarOverflowMenu');
+    els.whatsNewBanner = $('whatsNewBanner');
+    els.whatsNewText = $('whatsNewText');
+    els.whatsNewLearnBtn = $('whatsNewLearnBtn');
+    els.whatsNewDismissBtn = $('whatsNewDismissBtn');
+    els.autofillReportBanner = $('autofillReportBanner');
+    els.autofillReportText = $('autofillReportText');
+    els.autofillReportCloseBtn = $('autofillReportCloseBtn');
+    els.autofillUnmatchedChips = $('autofillUnmatchedChips');
     els.topbar = document.querySelector('.topbar');
     els.topbarSearchSlot = $('topbarSearchSlot');
     els.indexView = $('indexView');
@@ -157,6 +177,23 @@
     els.cmdPaletteInput = $('cmdPaletteInput');
     els.cmdPaletteList = $('cmdPaletteList');
     els.toast = $('toast');
+    els.toastText = $('toastText');
+    els.toastActionBtn = $('toastActionBtn');
+    els.addOutreachBtn = $('addOutreachBtn');
+    els.outreachMenuWrap = $('outreachMenuWrap');
+    els.outreachMenu = $('outreachMenu');
+    els.saveSnapshotBtn = $('saveSnapshotBtn');
+    els.snapshotsList = $('snapshotsList');
+    els.appliedViewToggleBtn = $('appliedViewToggleBtn');
+    els.appliedSearchInput = $('appliedSearchInput');
+    els.appliedFilterChips = $('appliedFilterChips');
+    els.appliedKanbanBoard = $('appliedKanbanBoard');
+    els.set_autofillCustomFields = $('set_autofillCustomFields');
+    els.set_autofillPhoneDigits = $('set_autofillPhoneDigits');
+    els.hiddenSectionsChips = $('hiddenSectionsChips');
+    els.helpModalBackdrop = $('helpModalBackdrop');
+    els.helpModalVersion = $('helpModalVersion');
+    els.closeHelpModalBtn = $('closeHelpModalBtn');
     els.appDialogBackdrop = $('appDialogBackdrop');
     els.appDialog = $('appDialog');
     els.appDialogTitle = $('appDialogTitle');
@@ -238,14 +275,53 @@
     els.resetSettingsBtn = $('resetSettingsBtn');
   }
 
-  function showToast(message, isError) {
-    els.toast.textContent = message;
-    els.toast.classList.toggle('error', Boolean(isError));
+  function showToast(message, optsOrIsError) {
+    const opts =
+      typeof optsOrIsError === 'object' && optsOrIsError !== null
+        ? optsOrIsError
+        : { isError: Boolean(optsOrIsError) };
+    if (els.toastText) {
+      els.toastText.textContent = message;
+    } else {
+      els.toast.textContent = message;
+    }
+    els.toast.classList.toggle('error', Boolean(opts.isError));
+    if (els.toastActionBtn) {
+      if (opts.actionLabel && typeof opts.onAction === 'function') {
+        els.toastActionBtn.textContent = opts.actionLabel;
+        els.toastActionBtn.classList.remove('hidden');
+        els.toastActionBtn.onclick = () => {
+          els.toast.classList.remove('show');
+          clearTimeout(state.toastTimer);
+          opts.onAction();
+        };
+      } else {
+        els.toastActionBtn.classList.add('hidden');
+        els.toastActionBtn.onclick = null;
+      }
+    }
     els.toast.classList.add('show');
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => {
       els.toast.classList.remove('show');
-    }, 1700);
+    }, opts.durationMs || (opts.actionLabel ? 5000 : 1700));
+  }
+
+  function removeItemWithUndo(listArray, idx, label, onRender, persistFn) {
+    if (!Array.isArray(listArray) || idx < 0 || idx >= listArray.length) return;
+    const [removed] = listArray.splice(idx, 1);
+    onRender();
+    const persist = persistFn || scheduleProfileSave;
+    persist();
+    showToast(`Removed ${label}`, {
+      actionLabel: 'Undo',
+      durationMs: 5000,
+      onAction: () => {
+        listArray.splice(Math.min(idx, listArray.length), 0, removed);
+        onRender();
+        persist();
+      }
+    });
   }
 
   function scheduleClipboardAutoClear(copiedText) {
@@ -358,6 +434,7 @@
     const nextLabel = effective === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
     els.themeToggleBtn.title = nextLabel;
     els.themeToggleBtn.setAttribute('aria-label', nextLabel);
+    syncTopbarOverflow();
   }
 
   function getActiveProfileEntry() {
@@ -393,6 +470,7 @@
     if (els.profileSelectLabel) {
       els.profileSelectLabel.textContent = active ? active.name : 'Default';
     }
+    syncTopbarOverflow();
     const delBtn = $('deleteProfileBtn');
     if (delBtn) {
       const isDef = isDefaultProfile(active);
@@ -636,10 +714,11 @@
   function syncSearchPlacement() {
     if (!els.searchRow || !els.searchPanel || !els.topbarSearchSlot) return;
     const isFull = document.body.classList.contains('full-mode');
+    const isSidePanel = document.body.classList.contains('sidepanel-mode');
     const isEdit = state.activeMode === 'edit';
     const isIndex = state.activeMode === 'index';
     const shouldMoveToHeader =
-      isFull && ((isIndex && window.innerWidth >= 860) || isEdit);
+      (isFull || isSidePanel) && ((isIndex && window.innerWidth >= 860) || isEdit);
     const wasFocused = document.activeElement === els.searchInput;
     const targetParent = shouldMoveToHeader ? els.topbarSearchSlot : els.searchPanel;
 
@@ -663,6 +742,140 @@
     document.body.classList.toggle('edit-mode', isEdit);
     if (isFull && els.topbar) {
       document.documentElement.style.setProperty('--topbar-height', `${els.topbar.offsetHeight}px`);
+    }
+    syncTopbarOverflow();
+  }
+
+  let isSyncingOverflow = false;
+
+  function isTopbarOverflowing() {
+    if (!els.topbar || !els.topbarActions) return false;
+    const viewW = window.innerWidth || els.topbar.clientWidth;
+    const barRect = els.topbar.getBoundingClientRect();
+    const maxW = Math.min(els.topbar.clientWidth, viewW);
+    const maxRight = Math.min(barRect.right, viewW);
+    if (els.topbar.scrollWidth > maxW + 1) return true;
+    const actRect = els.topbarActions.getBoundingClientRect();
+    return maxRight > 0 && actRect.right > maxRight - 6;
+  }
+
+  function renderTopbarOverflowMenu(overflowed) {
+    if (!els.topbarOverflowMenu || !els.topbarOverflowWrap) return;
+    els.topbarOverflowMenu.replaceChildren();
+    if (!overflowed || overflowed.length === 0) {
+      els.topbarOverflowWrap.classList.add('hidden');
+      closeDropdownMenu(els.topbarOverflowMenu, els.topbarOverflowBtn);
+      return;
+    }
+    els.topbarOverflowWrap.classList.remove('hidden');
+
+    // Display items in natural visual toolbar order (reverse of hide-order)
+    const displayList = [...overflowed].reverse();
+    displayList.forEach((spec) => {
+      const btn = spec.el;
+      if (!btn) return;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.role = 'menuitem';
+      const isActive = btn.classList.contains('active');
+      item.className = `more-menu-item topbar-overflow-item${isActive ? ' active' : ''}`;
+
+      const svgs = Array.from(btn.querySelectorAll('svg'));
+      const visibleSvg = svgs.find((s) => window.getComputedStyle(s).display !== 'none') || svgs[0];
+      if (visibleSvg) {
+        item.appendChild(visibleSvg.cloneNode(true));
+      }
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = spec.getLabel();
+      item.appendChild(labelSpan);
+
+      const badge = spec.getBadge ? spec.getBadge() : '';
+      if (badge) {
+        const pill = document.createElement('span');
+        pill.className = 'topbar-overflow-state';
+        pill.textContent = badge;
+        item.appendChild(pill);
+      }
+
+      item.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeDropdownMenu(els.topbarOverflowMenu, els.topbarOverflowBtn);
+        btn.click();
+      });
+      els.topbarOverflowMenu.appendChild(item);
+    });
+  }
+
+  function syncTopbarOverflow() {
+    if (isSyncingOverflow || !els.topbar || !els.topbarActions || !els.topbarOverflowWrap) return;
+    isSyncingOverflow = true;
+    try {
+      const specs = [
+        {
+          el: els.openHelpBtn,
+          getLabel: () => "Shortcuts & What's New (?)"
+        },
+        {
+          el: els.cmdPaletteBtn,
+          getLabel: () => 'Command Palette (⌘K)'
+        },
+        {
+          el: els.expandLayoutBtn,
+          getLabel: () =>
+            document.body.classList.contains('wide-view') ? 'Collapse Grid View' : 'Expand Grid View'
+        },
+        {
+          el: els.themeToggleBtn,
+          getLabel: () =>
+            resolveEffectiveTheme(state.theme) === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'
+        },
+        {
+          el: els.openFullBtn,
+          getLabel: () => 'Open in Full Tab'
+        },
+        {
+          el: els.openSidePanelBtn,
+          getLabel: () => 'Open in Side Panel'
+        },
+        {
+          el: els.lockAppBtn,
+          getLabel: () => (state.appLockEnabled ? 'Lock Vault Now' : 'App Lock'),
+          getBadge: () => (state.appLockEnabled ? 'On' : '')
+        },
+        {
+          el: els.privacyBlurBtn,
+          getLabel: () => 'Privacy Blur',
+          getBadge: () => (document.body.classList.contains('privacy-blur') ? 'On' : '')
+        },
+        {
+          el: els.openSettingsBtn,
+          getLabel: () => 'Settings & Privacy'
+        }
+      ];
+
+      document.body.classList.remove('compact-brand');
+      specs.forEach((s) => {
+        if (s.el) s.el.classList.remove('topbar-overflow-hidden');
+      });
+      els.topbarOverflowWrap.classList.add('hidden');
+
+      const overflowed = [];
+      if (isTopbarOverflowing()) {
+        els.topbarOverflowWrap.classList.remove('hidden');
+        for (const spec of specs) {
+          if (!spec.el || spec.el.classList.contains('hidden')) continue;
+          spec.el.classList.add('topbar-overflow-hidden');
+          overflowed.push(spec);
+          if (!isTopbarOverflowing()) break;
+        }
+        if (isTopbarOverflowing()) {
+          document.body.classList.add('compact-brand');
+        }
+      }
+      renderTopbarOverflowMenu(overflowed);
+    } finally {
+      isSyncingOverflow = false;
     }
   }
 
@@ -713,6 +926,9 @@
       renderAppliedLog();
     } else if (isSettings) {
       applySettingsToUi();
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(syncTopbarOverflow);
     }
   }
 
@@ -996,11 +1212,212 @@
     } else {
       imported = Storage.parseImportedJson(text);
     }
+    await saveAutoSnapshotIfNonEmpty('Before Import');
     state.profile = imported;
     await persistProfileNow(true);
     renderAllEditors();
     renderIndex();
     return imported;
+  }
+
+  function getExtensionVersion() {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest) {
+        return chrome.runtime.getManifest().version || '1.3.0';
+      }
+    } catch {
+      // ignore non-extension environments
+    }
+    return '1.3.0';
+  }
+
+  async function saveAutoSnapshotIfNonEmpty(label) {
+    try {
+      const idx = Core.buildUniversalIndex(state.profile, getRenderContext());
+      if (idx.length === 0) return;
+      const active = getActiveProfileEntry();
+      await Storage.createSnapshot(label, state.profile, active ? active.name : 'Default');
+      await renderSnapshotsList();
+    } catch {
+      // Ignore snapshot failures when vault locked
+    }
+  }
+
+  async function renderSnapshotsList() {
+    if (!els.snapshotsList || !Storage.loadSnapshots) return;
+    try {
+      const snaps = await Storage.loadSnapshots();
+      els.snapshotsList.replaceChildren();
+      if (!snaps || snaps.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'settings-desc';
+        empty.textContent = 'No local restore snapshots saved yet.';
+        els.snapshotsList.appendChild(empty);
+        return;
+      }
+      snaps.forEach((snap) => {
+        const row = document.createElement('div');
+        row.className = 'snapshot-row';
+        const meta = document.createElement('div');
+        meta.className = 'snapshot-meta';
+        const title = document.createElement('span');
+        title.className = 'snapshot-title';
+        title.textContent = `${snap.label} (${snap.profileName || 'Default'})`;
+        const sub = document.createElement('span');
+        sub.className = 'snapshot-sub';
+        sub.textContent = (snap.createdAt || '').replace('T', ' ').slice(0, 16);
+        meta.append(title, sub);
+
+        const acts = document.createElement('div');
+        acts.className = 'section-actions';
+        const restoreBtn = document.createElement('button');
+        restoreBtn.type = 'button';
+        restoreBtn.className = 'btn btn-sm btn-secondary';
+        restoreBtn.textContent = 'Restore';
+        restoreBtn.addEventListener('click', async () => {
+          const ok = await openAppDialog({
+            title: 'Restore Snapshot?',
+            message: `Replace active profile "${(getActiveProfileEntry() || {}).name || 'Default'}" with snapshot "${snap.label}"?`,
+            confirmLabel: 'Restore'
+          });
+          if (!ok) return;
+          await saveAutoSnapshotIfNonEmpty('Before Restore');
+          state.profile = Core.normalizeProfile(JSON.parse(JSON.stringify(snap.data)));
+          await persistProfileNow(true);
+          renderAllEditors();
+          renderIndex();
+          showToast(`Restored "${snap.label}"`);
+        });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-sm btn-danger';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
+          await Storage.deleteSnapshot(snap.id);
+          await renderSnapshotsList();
+        });
+        acts.append(restoreBtn, delBtn);
+        row.append(meta, acts);
+        els.snapshotsList.appendChild(row);
+      });
+    } catch {
+      // Ignore if App Lock is currently locked
+    }
+  }
+
+  function renderAutofillReportBanner(filledCount, unmatchedLabels) {
+    if (!els.autofillReportBanner || !els.autofillReportText || !els.autofillUnmatchedChips) return;
+    const list = Array.isArray(unmatchedLabels) ? unmatchedLabels.filter(Boolean) : [];
+    if (list.length === 0) {
+      els.autofillReportBanner.classList.add('hidden');
+      return;
+    }
+    els.autofillReportText.textContent = `Filled ${filledCount} · Unmatched fields (click to teach mapping):`;
+    els.autofillUnmatchedChips.replaceChildren();
+    list.forEach((label) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'blur-chip';
+      chip.textContent = `+ ${label}`;
+      chip.addEventListener('click', async () => {
+        const answer = await openAppDialog({
+          title: 'Save Autofill Mapping',
+          message: `Default answer whenever a form asks "${label}":`,
+          showInput: true,
+          placeholder: 'e.g. Authorized to work without sponsorship',
+          confirmLabel: 'Save Mapping'
+        });
+        if (!answer || !answer.trim()) return;
+        const next = [
+          ...(state.settings.autofillMappings || []),
+          { id: uniqueId('map'), pattern: label.toLowerCase(), value: answer.trim() }
+        ];
+        await updateSetting({ autofillMappings: next });
+        chip.remove();
+        if (els.autofillUnmatchedChips.children.length === 0) {
+          els.autofillReportBanner.classList.add('hidden');
+        }
+        showToast(`Saved mapping for "${label}"`);
+      });
+      els.autofillUnmatchedChips.appendChild(chip);
+    });
+    els.autofillReportBanner.classList.remove('hidden');
+  }
+
+  function openSidePanelView() {
+    if (typeof chrome === 'undefined' || !chrome.sidePanel || typeof chrome.sidePanel.open !== 'function') {
+      showToast('Side Panel API unavailable in this browser', true);
+      return;
+    }
+
+    const target =
+      state.currentWindowId !== null && state.currentWindowId !== undefined
+        ? { windowId: state.currentWindowId }
+        : state.activeTabId !== null && state.activeTabId !== undefined
+          ? { tabId: state.activeTabId }
+          : null;
+
+    if (!target) {
+      if (chrome.windows && chrome.windows.getCurrent) {
+        chrome.windows.getCurrent((win) => {
+          if (win && win.id !== undefined) {
+            state.currentWindowId = win.id;
+            showToast('Ready — click Side Panel icon again, or right-click CopyDeck → Open side panel');
+          } else {
+            showToast('Right-click CopyDeck icon → Open side panel', true);
+          }
+        });
+        return;
+      }
+      showToast('Right-click CopyDeck icon → Open side panel', true);
+      return;
+    }
+
+    try {
+      // Must call chrome.sidePanel.open synchronously inside click gesture before any await
+      const openPromise = chrome.sidePanel.open(target);
+      flushProfileSave();
+      flushContextSave();
+      Promise.resolve(openPromise)
+        .then(() => {
+          if (!document.body.classList.contains('full-mode') && !document.body.classList.contains('sidepanel-mode')) {
+            window.close();
+          }
+        })
+        .catch((err) => {
+          const msg = err && err.message ? err.message : 'Right-click CopyDeck icon → Open side panel';
+          showToast(msg, true);
+        });
+    } catch (err) {
+      const msg = err && err.message ? err.message : 'Right-click CopyDeck icon → Open side panel';
+      showToast(msg, true);
+    }
+  }
+
+  function openHelpModal() {
+    if (!els.helpModalBackdrop) return;
+    if (els.helpModalVersion) {
+      els.helpModalVersion.textContent = `CopyDeck v${getExtensionVersion()} · 100% Offline Vault`;
+    }
+    els.helpModalBackdrop.classList.remove('hidden');
+  }
+
+  function closeHelpModal() {
+    if (els.helpModalBackdrop) {
+      els.helpModalBackdrop.classList.add('hidden');
+    }
+  }
+
+  function updateWhatsNewBanner() {
+    if (!els.whatsNewBanner || !els.whatsNewText) return;
+    const ver = getExtensionVersion();
+    const seen = state.settings && state.settings.lastSeenVersion;
+    if (seen === ver) {
+      els.whatsNewBanner.classList.add('hidden');
+      return;
+    }
+    els.whatsNewText.textContent = `New in v${ver}: Select/radio autofill, Side Panel, Kanban Applied view, Undo & Snapshots`;
+    els.whatsNewBanner.classList.remove('hidden');
   }
 
   async function openFullView() {
@@ -1104,7 +1521,21 @@
   }
 
   function getFilteredEntries() {
-    const allEntries = Core.buildUniversalIndex(state.profile, getRenderContext());
+    const rawAll = Core.buildUniversalIndex(state.profile, getRenderContext());
+    const hiddenSet = new Set(
+      (state.settings && Array.isArray(state.settings.hiddenSections)
+        ? state.settings.hiddenSections
+        : [])
+    );
+    const allEntries =
+      hiddenSet.size === 0
+        ? rawAll
+        : rawAll.filter((entry) => {
+            if (hiddenSet.has(entry.category)) return false;
+            if (entry.id === 'education.tenth' && hiddenSet.has('tenth')) return false;
+            if (entry.id === 'education.twelfth' && hiddenSet.has('twelfth')) return false;
+            return true;
+          });
     const filtered = Core.filterIndexEntries(allEntries, state.searchQuery, state.activeCategory);
     return { allEntries, filtered };
   }
@@ -1347,11 +1778,43 @@
 
           subMeta.append(subLabel, subVal);
 
+          if (entry.id === 'personal.card' && sub.key === 'mobile' && Autofill && Autofill.stripPhoneCountryCode) {
+            const rawDigits = Autofill.stripPhoneCountryCode(sub.value);
+            if (rawDigits && rawDigits !== sub.value) {
+              const rawBtn = document.createElement('span');
+              rawBtn.className = 'subitem-raw-btn';
+              rawBtn.role = 'button';
+              rawBtn.tabIndex = 0;
+              rawBtn.title = `Copy digits only (${rawDigits})`;
+              rawBtn.textContent = 'Digits';
+              const copyDigits = (ev) => {
+                ev.stopPropagation();
+                state.focusedIndex = idx;
+                copyText(rawDigits, `${sub.id}.raw`, `${sub.label} (Digits)`, {
+                  sensitive: row.getAttribute('data-sensitive') === 'true'
+                });
+              };
+              rawBtn.addEventListener('click', copyDigits);
+              rawBtn.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault();
+                  copyDigits(ev);
+                }
+              });
+              row.appendChild(subMeta);
+              row.appendChild(rawBtn);
+            } else {
+              row.appendChild(subMeta);
+            }
+          } else {
+            row.appendChild(subMeta);
+          }
+
           const subCopy = document.createElement('span');
           subCopy.className = 'subitem-copy';
           subCopy.textContent = state.copiedId === sub.id ? 'Copied!' : 'Copy';
 
-          row.append(subMeta, subCopy);
+          row.appendChild(subCopy);
           row.addEventListener('click', (ev) => {
             ev.stopPropagation();
             state.focusedIndex = idx;
@@ -1604,9 +2067,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        state.profile.links.otherLinks.splice(idx, 1);
-        renderOtherLinksEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          state.profile.links.otherLinks,
+          idx,
+          item.platform.trim() || 'link',
+          renderOtherLinksEditor
+        );
       });
       header.append(title, delBtn);
 
@@ -1967,9 +2433,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        state.profile.experiences.splice(idx, 1);
-        renderExperiencesEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          state.profile.experiences,
+          idx,
+          exp.company.trim() || 'experience',
+          renderExperiencesEditor
+        );
       });
       btnRow.appendChild(delBtn);
 
@@ -2055,9 +2524,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        state.profile.openSource.splice(idx, 1);
-        renderOssEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          state.profile.openSource,
+          idx,
+          oss.project.trim() || 'contribution',
+          renderOssEditor
+        );
       });
       header.append(title, delBtn);
 
@@ -2155,9 +2627,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        state.profile.projects.splice(idx, 1);
-        renderProjectsEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          state.profile.projects,
+          idx,
+          proj.name.trim() || 'project',
+          renderProjectsEditor
+        );
       });
       btnRow.appendChild(delBtn);
 
@@ -2237,9 +2712,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        state.profile.certifications.splice(idx, 1);
-        renderCertificationsEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          state.profile.certifications,
+          idx,
+          cert.name.trim() || 'certification',
+          renderCertificationsEditor
+        );
       });
       header.append(title, delBtn);
 
@@ -2311,9 +2789,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        state.profile.prompts.variants.splice(idx, 1);
-        renderPromptVariantsEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          state.profile.prompts.variants,
+          idx,
+          v.label.trim() || 'variant',
+          renderPromptVariantsEditor
+        );
       });
       header.append(title, delBtn);
 
@@ -2371,9 +2852,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        state.profile.prompts.customPrompts.splice(idx, 1);
-        renderCustomPromptsEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          state.profile.prompts.customPrompts,
+          idx,
+          cp.title.trim() || 'prompt',
+          renderCustomPromptsEditor
+        );
       });
       header.append(title, delBtn);
 
@@ -2465,9 +2949,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        safeList.splice(idx, 1);
-        renderKeyValueList(containerEl, safeList, ph);
-        scheduleProfileSave();
+        removeItemWithUndo(
+          safeList,
+          idx,
+          (cf.label || '').trim() || 'field',
+          () => renderKeyValueList(containerEl, safeList, ph)
+        );
       });
       btnRow.appendChild(delBtn);
 
@@ -2561,9 +3048,12 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        sections.splice(idx, 1);
-        renderExtraSectionsEditor();
-        scheduleProfileSave();
+        removeItemWithUndo(
+          sections,
+          idx,
+          (sec.title || '').trim() || 'custom section',
+          renderExtraSectionsEditor
+        );
       });
 
       btnRow.append(addItemBtn, delBtn);
@@ -2621,6 +3111,9 @@
     const opts = options || {};
     const card = document.createElement('div');
     card.className = 'subcard';
+    if (opts.eduSectionKey) {
+      card.setAttribute('data-edu-section', opts.eduSectionKey);
+    }
 
     const header = document.createElement('div');
     header.className = 'subcard-header';
@@ -2732,16 +3225,19 @@
 
     els.educationList.append(
       createEducationCard('10th Standard', ed.tenth, {
+        eduSectionKey: 'tenth',
         institutionPlaceholder: 'School / Board name',
         degreePlaceholder: 'e.g. Class 10th (CBSE / ICSE)',
         branchPlaceholder: 'e.g. General'
       }),
       createEducationCard('12th Standard', ed.twelfth, {
+        eduSectionKey: 'twelfth',
         institutionPlaceholder: 'School / Junior College',
         degreePlaceholder: 'e.g. Class 12th (CBSE / ISC)',
         branchPlaceholder: 'e.g. PCM / Commerce'
       }),
       createEducationCard('University / College', ed.college, {
+        eduSectionKey: 'college',
         institutionPlaceholder: 'University / College name',
         degreePlaceholder: 'e.g. B.Tech / B.E. / BCA',
         branchPlaceholder: 'e.g. Computer Science & Engineering'
@@ -2758,9 +3254,12 @@
           degreePlaceholder: 'e.g. M.Tech / Diploma',
           branchPlaceholder: 'Specialization / Stream',
           onRemove: () => {
-            ed.additional.splice(idx, 1);
-            renderEducationEditor();
-            scheduleProfileSave();
+            removeItemWithUndo(
+              ed.additional,
+              idx,
+              extra.level.trim() || fallback,
+              renderEducationEditor
+            );
           }
         })
       );
@@ -2849,6 +3348,7 @@
     renderSectionCustomFieldsEditors();
     tagEditBlurCategories();
     applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+    applyHiddenSectionsUi();
   }
 
   function getProfilesMetaSignature(store) {
@@ -3000,181 +3500,313 @@
     });
   }
 
+  function renderAppliedFilterChips(allList, todayStr) {
+    if (!els.appliedFilterChips) return;
+    els.appliedFilterChips.replaceChildren();
+    const dueCount = allList.filter(
+      (it) =>
+        it.followUpDate &&
+        it.followUpDate <= todayStr &&
+        it.status !== 'Offer' &&
+        it.status !== 'Rejected'
+    ).length;
+    const filters = [
+      { id: 'all', label: `All (${allList.length})` },
+      ...Storage.APPLICATION_STATUSES.map((st) => ({
+        id: st,
+        label: `${st} (${allList.filter((it) => (it.status || 'Applied') === st).length})`
+      })),
+      { id: 'due', label: `Due (${dueCount})` }
+    ];
+    filters.forEach((f) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = state.appliedFilterStatus === f.id;
+      btn.className = `blur-chip${active ? ' active' : ''}`;
+      btn.textContent = f.label;
+      btn.addEventListener('click', () => {
+        state.appliedFilterStatus = f.id;
+        renderAppliedLog();
+      });
+      els.appliedFilterChips.appendChild(btn);
+    });
+  }
+
+  function createAppliedCardElement(item, blurFlags, todayStr) {
+    const card = document.createElement('div');
+    card.className = 'applied-card';
+    card.setAttribute('role', 'listitem');
+
+    const info = document.createElement('div');
+    info.className = 'applied-info';
+
+    const comp = document.createElement('div');
+    comp.className = 'applied-company';
+    comp.textContent = item.role ? `${item.company} — ${item.role}` : item.company;
+    if (blurFlags.company) comp.setAttribute('data-sensitive', 'true');
+
+    const meta = document.createElement('div');
+    meta.className = 'applied-meta';
+    const dateLabel = item.appliedAt ? item.appliedAt.slice(0, 10) : '';
+    meta.textContent = [item.profileName || 'Default', dateLabel].filter(Boolean).join(' · ');
+    if (blurFlags.meta) meta.setAttribute('data-sensitive', 'true');
+
+    info.append(comp, meta);
+
+    if (Array.isArray(item.stageHistory) && item.stageHistory.length > 1) {
+      const trail = document.createElement('div');
+      trail.className = 'applied-stage-trail';
+      trail.textContent = item.stageHistory
+        .map((st) => `${st.status} (${(st.at || '').slice(5, 10)})`)
+        .join(' → ');
+      info.appendChild(trail);
+    }
+
+    const safeUrl = safeHttpUrl(item.url);
+    if (safeUrl) {
+      const link = document.createElement('a');
+      link.className = 'applied-url';
+      link.href = safeUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = safeUrl;
+      if (blurFlags.url) link.setAttribute('data-sensitive', 'true');
+      info.appendChild(link);
+    }
+
+    if (item.notes) {
+      const notesEl = document.createElement('div');
+      notesEl.className = 'applied-notes-text';
+      notesEl.textContent = item.notes;
+      info.appendChild(notesEl);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'applied-actions';
+
+    const notesBtn = document.createElement('button');
+    notesBtn.type = 'button';
+    notesBtn.className = 'applied-followup-btn';
+    notesBtn.textContent = item.notes ? 'Edit Note' : '+ Note';
+    notesBtn.title = 'Add recruiter, referral, salary, or interview notes';
+    notesBtn.addEventListener('click', async () => {
+      const nextNotes = await openAppDialog({
+        title: `Application Notes (${item.company})`,
+        message: 'Add recruiter contact, referral, compensation, or interview feedback:',
+        showInput: true,
+        defaultValue: item.notes || '',
+        placeholder: 'e.g. Referred by Alex · Round 1 on Friday',
+        confirmLabel: 'Save Notes'
+      });
+      if (nextNotes === null) return;
+      item.notes = nextNotes.trim();
+      state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+      renderAppliedLog();
+    });
+
+    const followBtn = document.createElement('button');
+    followBtn.type = 'button';
+    const isDue = Boolean(
+      item.followUpDate &&
+        item.followUpDate <= todayStr &&
+        item.status !== 'Offer' &&
+        item.status !== 'Rejected'
+    );
+    followBtn.className = `applied-followup-btn${isDue ? ' due' : ''}`;
+    followBtn.textContent = item.followUpDate ? `Follow-up ${item.followUpDate.slice(5)}` : '+ Reminder';
+    followBtn.title = 'Set follow-up date';
+    followBtn.addEventListener('click', async () => {
+      const nextDate = await openAppDialog({
+        title: `Follow-up Date (${item.company})`,
+        message: 'Type a date (YYYY-MM-DD) or pick from calendar (leave blank to clear):',
+        showInput: true,
+        showDatePicker: true,
+        defaultValue: item.followUpDate || '',
+        placeholder: 'YYYY-MM-DD',
+        confirmLabel: 'Save Date'
+      });
+      if (nextDate === null) return;
+      item.followUpDate = nextDate.trim();
+      state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+      renderAppliedLog();
+    });
+
+    const currentStatus = item.status || 'Applied';
+    const statusWrap = document.createElement('div');
+    statusWrap.className = 'applied-status-wrap';
+
+    const statusBtn = document.createElement('button');
+    statusBtn.type = 'button';
+    statusBtn.className = 'status-pill-btn';
+    statusBtn.setAttribute('data-status', currentStatus);
+    statusBtn.setAttribute('aria-haspopup', 'listbox');
+    statusBtn.setAttribute('aria-expanded', 'false');
+    statusBtn.setAttribute('aria-label', `Status for ${item.company}`);
+
+    const statusLabel = document.createElement('span');
+    statusLabel.textContent = currentStatus;
+    const chevron = createSvgFromSpecs(['<path d="m6 9 6 6 6-6"/>'], 'select-chevron');
+    statusBtn.append(statusLabel, chevron);
+
+    const statusMenu = document.createElement('div');
+    statusMenu.className = 'more-menu applied-status-menu hidden';
+    statusMenu.setAttribute('role', 'listbox');
+
+    Storage.APPLICATION_STATUSES.forEach((st) => {
+      const optBtn = document.createElement('button');
+      optBtn.type = 'button';
+      optBtn.role = 'option';
+      const isCurrent = st === currentStatus;
+      optBtn.className = `more-menu-item profile-menu-item${isCurrent ? ' active' : ''}`;
+      optBtn.setAttribute('aria-selected', String(isCurrent));
+
+      const check = document.createElement('span');
+      check.className = 'profile-menu-check';
+      check.textContent = '✓';
+
+      const stName = document.createElement('span');
+      stName.textContent = st;
+
+      optBtn.append(check, stName);
+      optBtn.addEventListener('click', async () => {
+        if (item.status !== st) {
+          item.status = st;
+          item.stageHistory = Array.isArray(item.stageHistory) ? item.stageHistory : [];
+          item.stageHistory.push({ status: st, at: new Date().toISOString() });
+        }
+        closeAllAppliedStatusMenus();
+        state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
+        renderAppliedLog();
+        showToast(`Status: ${st}`);
+      });
+      statusMenu.appendChild(optBtn);
+    });
+
+    statusBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeAllCustomSelects();
+      closeAllAppliedStatusMenus(statusWrap);
+      const willOpen = statusMenu.classList.contains('hidden');
+      statusMenu.classList.toggle('hidden', !willOpen);
+      statusWrap.classList.toggle('open', willOpen);
+      statusBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    statusWrap.append(statusBtn, statusMenu);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-sm btn-danger btn-icon-sm';
+    delBtn.title = `Remove ${item.company}`;
+    delBtn.setAttribute('aria-label', `Remove ${item.company}`);
+    delBtn.appendChild(
+      createSvgFromSpecs(
+        [
+          '<path d="M3 6h18"/>',
+          '<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>',
+          '<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'
+        ],
+        'icon-svg'
+      )
+    );
+    delBtn.addEventListener('click', () => {
+      const idx = state.appliedLog.indexOf(item);
+      if (idx < 0) return;
+      removeItemWithUndo(
+        state.appliedLog,
+        idx,
+        item.company || 'application',
+        renderAppliedLog,
+        () => {
+          Storage.saveAppliedLog(state.appliedLog).then((saved) => {
+            state.appliedLog = saved;
+          });
+        }
+      );
+    });
+
+    actions.append(notesBtn, followBtn, statusWrap, delBtn);
+    card.append(info, actions);
+    return card;
+  }
+
   function renderAppliedLog() {
-    const list = state.appliedLog || [];
-    els.appliedCount.textContent = `${list.length} ${list.length === 1 ? 'application' : 'applications'}`;
+    const allList = state.appliedLog || [];
+    els.appliedCount.textContent = `${allList.length} ${allList.length === 1 ? 'application' : 'applications'}`;
     renderAppliedStats();
     updateDuplicateWarnings();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    renderAppliedFilterChips(allList, todayStr);
+
+    const q = (state.appliedSearchQuery || '').trim().toLowerCase();
+    const list = allList.filter((item) => {
+      if (state.appliedFilterStatus === 'due') {
+        const isDue = Boolean(
+          item.followUpDate &&
+            item.followUpDate <= todayStr &&
+            item.status !== 'Offer' &&
+            item.status !== 'Rejected'
+        );
+        if (!isDue) return false;
+      } else if (state.appliedFilterStatus !== 'all') {
+        if ((item.status || 'Applied') !== state.appliedFilterStatus) return false;
+      }
+      if (!q) return true;
+      const hay = `${item.company} ${item.role} ${item.notes} ${item.profileName} ${item.url}`.toLowerCase();
+      return hay.includes(q);
+    });
+
     els.appliedList.replaceChildren();
+    if (els.appliedKanbanBoard) els.appliedKanbanBoard.replaceChildren();
+
+    if (els.appliedViewToggleBtn) {
+      els.appliedViewToggleBtn.textContent = state.appliedViewMode === 'board' ? 'List' : 'Board';
+    }
 
     if (list.length === 0) {
       els.appliedList.classList.add('hidden');
+      if (els.appliedKanbanBoard) els.appliedKanbanBoard.classList.add('hidden');
       els.appliedEmptyState.classList.remove('hidden');
       return;
     }
 
-    els.appliedList.classList.remove('hidden');
     els.appliedEmptyState.classList.add('hidden');
 
     const blurSet = getBlurFieldsSet();
-    const blurCompany = blurSet.has('applied.company');
-    const blurMeta = blurSet.has('applied.meta');
-    const blurUrl = blurSet.has('applied.url');
-    const todayStr = new Date().toISOString().slice(0, 10);
-    list.forEach((item, idx) => {
-      const card = document.createElement('div');
-      card.className = 'applied-card';
-      card.setAttribute('role', 'listitem');
+    const blurFlags = {
+      company: blurSet.has('applied.company'),
+      meta: blurSet.has('applied.meta'),
+      url: blurSet.has('applied.url')
+    };
 
-      const info = document.createElement('div');
-      info.className = 'applied-info';
-
-      const comp = document.createElement('div');
-      comp.className = 'applied-company';
-      comp.textContent = item.role ? `${item.company} — ${item.role}` : item.company;
-      if (blurCompany) comp.setAttribute('data-sensitive', 'true');
-
-      const meta = document.createElement('div');
-      meta.className = 'applied-meta';
-      const dateLabel = item.appliedAt ? item.appliedAt.slice(0, 10) : '';
-      meta.textContent = [item.profileName || 'Default', dateLabel].filter(Boolean).join(' · ');
-      if (blurMeta) meta.setAttribute('data-sensitive', 'true');
-
-      info.append(comp, meta);
-
-      if (Array.isArray(item.stageHistory) && item.stageHistory.length > 1) {
-        const trail = document.createElement('div');
-        trail.className = 'applied-stage-trail';
-        trail.textContent = item.stageHistory.map((st) => `${st.status} (${(st.at || '').slice(5, 10)})`).join(' → ');
-        info.appendChild(trail);
-      }
-
-      const safeUrl = safeHttpUrl(item.url);
-      if (safeUrl) {
-        const link = document.createElement('a');
-        link.className = 'applied-url';
-        link.href = safeUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = safeUrl;
-        if (blurUrl) link.setAttribute('data-sensitive', 'true');
-        info.appendChild(link);
-      }
-
-      const actions = document.createElement('div');
-      actions.className = 'applied-actions';
-
-      const followBtn = document.createElement('button');
-      followBtn.type = 'button';
-      const isDue = Boolean(
-        item.followUpDate && item.followUpDate <= todayStr && item.status !== 'Offer' && item.status !== 'Rejected'
-      );
-      followBtn.className = `applied-followup-btn${isDue ? ' due' : ''}`;
-      followBtn.textContent = item.followUpDate ? `Follow-up ${item.followUpDate.slice(5)}` : '+ Reminder';
-      followBtn.title = item.notes ? `Notes: ${item.notes}` : 'Set follow-up date & notes';
-      followBtn.addEventListener('click', async () => {
-        const nextDate = await openAppDialog({
-          title: `Follow-up Date (${item.company})`,
-          message: 'Type a date (YYYY-MM-DD) or pick from calendar (leave blank to clear):',
-          showInput: true,
-          showDatePicker: true,
-          defaultValue: item.followUpDate || '',
-          placeholder: 'YYYY-MM-DD',
-          confirmLabel: 'Save Date'
+    if (state.appliedViewMode === 'board' && els.appliedKanbanBoard) {
+      els.appliedList.classList.add('hidden');
+      els.appliedKanbanBoard.classList.remove('hidden');
+      Storage.APPLICATION_STATUSES.forEach((statusName) => {
+        const col = document.createElement('div');
+        col.className = 'kanban-col';
+        const colItems = list.filter((it) => (it.status || 'Applied') === statusName);
+        const head = document.createElement('div');
+        head.className = 'kanban-col-head';
+        const title = document.createElement('span');
+        title.textContent = statusName;
+        const countBadge = document.createElement('span');
+        countBadge.className = 'kanban-col-count';
+        countBadge.textContent = String(colItems.length);
+        head.append(title, countBadge);
+        col.appendChild(head);
+        colItems.forEach((it) => {
+          col.appendChild(createAppliedCardElement(it, blurFlags, todayStr));
         });
-        if (nextDate === null) return;
-        item.followUpDate = nextDate.trim();
-        state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
-        renderAppliedLog();
+        els.appliedKanbanBoard.appendChild(col);
       });
+      return;
+    }
 
-      const currentStatus = item.status || 'Applied';
-      const statusWrap = document.createElement('div');
-      statusWrap.className = 'applied-status-wrap';
-
-      const statusBtn = document.createElement('button');
-      statusBtn.type = 'button';
-      statusBtn.className = 'status-pill-btn';
-      statusBtn.setAttribute('data-status', currentStatus);
-      statusBtn.setAttribute('aria-haspopup', 'listbox');
-      statusBtn.setAttribute('aria-expanded', 'false');
-      statusBtn.setAttribute('aria-label', `Status for ${item.company}`);
-
-      const statusLabel = document.createElement('span');
-      statusLabel.textContent = currentStatus;
-      const chevron = createSvgFromSpecs(['<path d="m6 9 6 6 6-6"/>'], 'select-chevron');
-      statusBtn.append(statusLabel, chevron);
-
-      const statusMenu = document.createElement('div');
-      statusMenu.className = 'more-menu applied-status-menu hidden';
-      statusMenu.setAttribute('role', 'listbox');
-
-      Storage.APPLICATION_STATUSES.forEach((st) => {
-        const optBtn = document.createElement('button');
-        optBtn.type = 'button';
-        optBtn.role = 'option';
-        const isCurrent = st === currentStatus;
-        optBtn.className = `more-menu-item profile-menu-item${isCurrent ? ' active' : ''}`;
-        optBtn.setAttribute('aria-selected', String(isCurrent));
-
-        const check = document.createElement('span');
-        check.className = 'profile-menu-check';
-        check.textContent = '✓';
-
-        const stName = document.createElement('span');
-        stName.textContent = st;
-
-        optBtn.append(check, stName);
-        optBtn.addEventListener('click', async () => {
-          if (item.status !== st) {
-            item.status = st;
-            item.stageHistory = Array.isArray(item.stageHistory) ? item.stageHistory : [];
-            item.stageHistory.push({ status: st, at: new Date().toISOString() });
-          }
-          closeAllAppliedStatusMenus();
-          state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
-          renderAppliedLog();
-          showToast(`Status: ${st}`);
-        });
-        statusMenu.appendChild(optBtn);
-      });
-
-      statusBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        closeAllCustomSelects();
-        closeAllAppliedStatusMenus(statusWrap);
-        const willOpen = statusMenu.classList.contains('hidden');
-        statusMenu.classList.toggle('hidden', !willOpen);
-        statusWrap.classList.toggle('open', willOpen);
-        statusBtn.setAttribute('aria-expanded', String(willOpen));
-      });
-
-      statusWrap.append(statusBtn, statusMenu);
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'btn btn-sm btn-danger btn-icon-sm';
-      delBtn.title = `Remove ${item.company}`;
-      delBtn.setAttribute('aria-label', `Remove ${item.company}`);
-      delBtn.appendChild(
-        createSvgFromSpecs(
-          [
-            '<path d="M3 6h18"/>',
-            '<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>',
-            '<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'
-          ],
-          'icon-svg'
-        )
-      );
-      delBtn.addEventListener('click', async () => {
-        state.appliedLog.splice(idx, 1);
-        state.appliedLog = await Storage.saveAppliedLog(state.appliedLog);
-        renderAppliedLog();
-      });
-
-      actions.append(followBtn, statusWrap, delBtn);
-      card.append(info, actions);
-      els.appliedList.appendChild(card);
+    if (els.appliedKanbanBoard) els.appliedKanbanBoard.classList.add('hidden');
+    els.appliedList.classList.remove('hidden');
+    list.forEach((item) => {
+      els.appliedList.appendChild(createAppliedCardElement(item, blurFlags, todayStr));
     });
   }
 
@@ -3467,12 +4099,15 @@
         Array.from(getBlurFieldsSet())
       );
       const rules = Autofill.getSerializableRules();
-      const customRules = (s.autofillMappings || []).map((m) => ({
-        pattern: m.pattern,
-        value: Core.applyTemplate(m.value, renderCtx, state.profile).trim()
-      }));
+      const customRules = Autofill.buildCustomMappingRules(
+        state.profile,
+        s,
+        renderCtx,
+        Array.from(getBlurFieldsSet())
+      );
       const fillOptions = {
         overwriteExisting: Boolean(s.autofillOverwrite),
+        preferRawPhone: Boolean(s.autofillPhoneDigits),
         customRules
       };
       const results = await chrome.scripting.executeScript({
@@ -3482,6 +4117,8 @@
       });
       const res = results && results[0] && results[0].result;
       const count = res && typeof res.filledCount === 'number' ? res.filledCount : 0;
+      const unmatchedLabels = (res && Array.isArray(res.unmatchedLabels) ? res.unmatchedLabels : []).slice(0, 6);
+      renderAutofillReportBanner(count, unmatchedLabels);
       if (count > 0) {
         if (s.autoLogOnFill) {
           let hostCompany = state.context.company.trim();
@@ -3571,6 +4208,88 @@
       setMode('applied');
     });
     els.openFullBtn.addEventListener('click', openFullView);
+    if (els.openSidePanelBtn) {
+      els.openSidePanelBtn.addEventListener('click', openSidePanelView);
+    }
+    if (els.openHelpBtn) {
+      els.openHelpBtn.addEventListener('click', openHelpModal);
+    }
+    if (els.closeHelpModalBtn) {
+      els.closeHelpModalBtn.addEventListener('click', closeHelpModal);
+    }
+    if (els.helpModalBackdrop) {
+      els.helpModalBackdrop.addEventListener('click', (ev) => {
+        if (ev.target === els.helpModalBackdrop) closeHelpModal();
+      });
+    }
+    if (els.whatsNewDismissBtn) {
+      els.whatsNewDismissBtn.addEventListener('click', () => {
+        updateSetting({ lastSeenVersion: getExtensionVersion() });
+      });
+    }
+    if (els.whatsNewLearnBtn) {
+      els.whatsNewLearnBtn.addEventListener('click', () => {
+        updateSetting({ lastSeenVersion: getExtensionVersion() });
+        openHelpModal();
+      });
+    }
+    if (els.autofillReportCloseBtn && els.autofillReportBanner) {
+      els.autofillReportCloseBtn.addEventListener('click', () => {
+        els.autofillReportBanner.classList.add('hidden');
+      });
+    }
+    if (els.appliedViewToggleBtn) {
+      els.appliedViewToggleBtn.addEventListener('click', () => {
+        state.appliedViewMode = state.appliedViewMode === 'board' ? 'list' : 'board';
+        renderAppliedLog();
+      });
+    }
+    if (els.appliedSearchInput) {
+      els.appliedSearchInput.addEventListener('input', () => {
+        state.appliedSearchQuery = els.appliedSearchInput.value;
+        renderAppliedLog();
+      });
+    }
+    if (els.saveSnapshotBtn) {
+      els.saveSnapshotBtn.addEventListener('click', async () => {
+        await flushProfileSave();
+        const active = getActiveProfileEntry();
+        await Storage.createSnapshot('Manual Snapshot', state.profile, active ? active.name : 'Default');
+        await renderSnapshotsList();
+        showToast('Saved local restore snapshot');
+      });
+    }
+    if (els.addOutreachBtn && els.outreachMenu && Array.isArray(Core.OUTREACH_STARTERS)) {
+      els.outreachMenu.replaceChildren();
+      Core.OUTREACH_STARTERS.forEach((tpl) => {
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = 'more-menu-item';
+        itemBtn.role = 'menuitem';
+        itemBtn.textContent = tpl.label;
+        itemBtn.addEventListener('click', () => {
+          closeDropdownMenu(els.outreachMenu, els.addOutreachBtn);
+          if (!Array.isArray(state.profile.prompts.customPrompts)) {
+            state.profile.prompts.customPrompts = [];
+          }
+          state.profile.prompts.customPrompts.push({
+            id: uniqueId('prm'),
+            title: tpl.title,
+            answer: tpl.answer
+          });
+          renderCustomPromptsEditor();
+          scheduleProfileSave();
+          showToast(`Added ${tpl.label} snippet`);
+        });
+        els.outreachMenu.appendChild(itemBtn);
+      });
+      els.addOutreachBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const willOpen = els.outreachMenu.classList.contains('hidden');
+        els.outreachMenu.classList.toggle('hidden', !willOpen);
+        els.addOutreachBtn.setAttribute('aria-expanded', String(willOpen));
+      });
+    }
 
     els.expandLayoutBtn.addEventListener('click', () => {
       const nextWide = !document.body.classList.contains('wide-view');
@@ -3731,6 +4450,7 @@
       });
       if (!ok) return;
       await flushProfileSave();
+      await saveAutoSnapshotIfNonEmpty(`Deleted Profile "${active.name}"`);
       state.profilesStore.profiles = state.profilesStore.profiles.filter(
         (p) => p.id !== active.id
       );
@@ -3919,6 +4639,31 @@
       els.editMoreBtn.setAttribute('aria-expanded', String(willOpen));
     });
 
+    if (els.topbarOverflowBtn && els.topbarOverflowMenu) {
+      els.topbarOverflowBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeMoreMenu();
+        closeProfileMenu();
+        closeAllCustomSelects();
+        closeAllAppliedStatusMenus();
+        const willOpen = els.topbarOverflowMenu.classList.contains('hidden');
+        els.topbarOverflowMenu.classList.toggle('hidden', !willOpen);
+        els.topbarOverflowBtn.setAttribute('aria-expanded', String(willOpen));
+      });
+    }
+
+    if (typeof ResizeObserver === 'function' && els.topbar) {
+      let overflowRaf = 0;
+      const topbarObserver = new ResizeObserver(() => {
+        if (overflowRaf) cancelAnimationFrame(overflowRaf);
+        overflowRaf = requestAnimationFrame(() => {
+          syncSearchPlacement();
+          syncTopbarOverflow();
+        });
+      });
+      topbarObserver.observe(els.topbar);
+    }
+
     document.addEventListener('click', (ev) => {
       if (els.editMoreWrap && !els.editMoreWrap.contains(ev.target)) {
         closeMoreMenu();
@@ -3948,6 +4693,12 @@
       ) {
         setContextOpen(false);
       }
+      if (els.outreachMenuWrap && !els.outreachMenuWrap.contains(ev.target)) {
+        closeDropdownMenu(els.outreachMenu, els.addOutreachBtn);
+      }
+      if (els.topbarOverflowWrap && !els.topbarOverflowWrap.contains(ev.target)) {
+        closeDropdownMenu(els.topbarOverflowMenu, els.topbarOverflowBtn);
+      }
     });
 
     document.addEventListener('keydown', (ev) => {
@@ -3960,7 +4711,22 @@
         }
         return;
       }
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      const isField = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+      if (ev.key === '?' && !isField && !ev.metaKey && !ev.ctrlKey) {
+        ev.preventDefault();
+        if (els.helpModalBackdrop && !els.helpModalBackdrop.classList.contains('hidden')) {
+          closeHelpModal();
+        } else {
+          openHelpModal();
+        }
+        return;
+      }
       if (ev.key === 'Escape') {
+        if (els.helpModalBackdrop && !els.helpModalBackdrop.classList.contains('hidden')) {
+          closeHelpModal();
+          return;
+        }
         if (state.cmdPaletteOpen) {
           closeCommandPalette();
           return;
@@ -3976,6 +4742,8 @@
         }
         closeMoreMenu();
         closeProfileMenu();
+        closeDropdownMenu(els.outreachMenu, els.addOutreachBtn);
+        closeDropdownMenu(els.topbarOverflowMenu, els.topbarOverflowBtn);
         closeAllAppliedStatusMenus();
         closeAllCustomSelects();
         setAiOpen(false);
@@ -4178,6 +4946,16 @@
     els.set_autofillPrompts.addEventListener('change', () => {
       updateSetting({ autofillPrompts: els.set_autofillPrompts.checked });
     });
+    if (els.set_autofillCustomFields) {
+      els.set_autofillCustomFields.addEventListener('change', () => {
+        updateSetting({ autofillCustomFields: els.set_autofillCustomFields.checked });
+      });
+    }
+    if (els.set_autofillPhoneDigits) {
+      els.set_autofillPhoneDigits.addEventListener('change', () => {
+        updateSetting({ autofillPhoneDigits: els.set_autofillPhoneDigits.checked });
+      });
+    }
     if (els.set_trimCopiedText) {
       els.set_trimCopiedText.addEventListener('change', () => {
         updateSetting({ trimCopiedText: els.set_trimCopiedText.checked });
@@ -4880,6 +5658,7 @@
     });
 
     $('loadSampleBtn').addEventListener('click', async () => {
+      await saveAutoSnapshotIfNonEmpty('Before Sample Load');
       state.profile = Core.createSampleProfile();
       await persistProfileNow(true);
       renderAllEditors();
@@ -4897,6 +5676,7 @@
       if (!ok) {
         return;
       }
+      await saveAutoSnapshotIfNonEmpty('Before Clear All');
       state.profile = Core.createEmptyProfile();
       await persistProfileNow(true);
       renderAllEditors();
@@ -5455,6 +6235,12 @@
       els.set_enableNumberShortcuts.checked = s.enableNumberShortcuts !== false;
     }
     if (els.set_autofillPrompts) els.set_autofillPrompts.checked = s.autofillPrompts !== false;
+    if (els.set_autofillCustomFields) {
+      els.set_autofillCustomFields.checked = s.autofillCustomFields !== false;
+    }
+    if (els.set_autofillPhoneDigits) {
+      els.set_autofillPhoneDigits.checked = Boolean(s.autofillPhoneDigits);
+    }
     if (els.set_autofillOverwrite) els.set_autofillOverwrite.checked = Boolean(s.autofillOverwrite);
     if (els.set_confirmOverwriteFill) {
       els.set_confirmOverwriteFill.checked = Boolean(s.confirmOverwriteFill);
@@ -5486,10 +6272,93 @@
     setContextMenuPickerOpen(state.contextMenuPickerOpen);
     renderPrivacyBlurChips();
     renderContextMenuChips();
+    renderHiddenSectionsChips();
+    applyHiddenSectionsUi();
+    updateWhatsNewBanner();
     renderSuggestSiteLists();
     renderAutofillMappingsEditor();
     renderDomainRulesEditor();
     resetAutoLockTimer();
+  }
+
+  function renderHiddenSectionsChips() {
+    if (!els.hiddenSectionsChips || !Array.isArray(Storage.HIDEABLE_SECTIONS)) return;
+    const hiddenSet = new Set(
+      state.settings && Array.isArray(state.settings.hiddenSections)
+        ? state.settings.hiddenSections
+        : []
+    );
+    els.hiddenSectionsChips.replaceChildren();
+    Storage.HIDEABLE_SECTIONS.forEach((sec) => {
+      const hidden = hiddenSet.has(sec.id);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `blur-chip${hidden ? ' active' : ''}`;
+      chip.setAttribute('aria-pressed', String(hidden));
+      chip.textContent = hidden ? `Hidden: ${sec.label}` : `Visible: ${sec.label}`;
+      chip.addEventListener('click', () => {
+        const next = hidden
+          ? Array.from(hiddenSet).filter((id) => id !== sec.id)
+          : [...Array.from(hiddenSet), sec.id];
+        updateSetting({ hiddenSections: next });
+        renderIndex();
+      });
+      els.hiddenSectionsChips.appendChild(chip);
+    });
+  }
+
+  function applyHiddenSectionsUi() {
+    const hiddenSet = new Set(
+      state.settings && Array.isArray(state.settings.hiddenSections)
+        ? state.settings.hiddenSections
+        : []
+    );
+    const sectionMap = {
+      experience: 'sec-experience',
+      skills: 'sec-skills',
+      projects: 'sec-projects',
+      oss: 'sec-oss',
+      certifications: 'sec-certifications',
+      prompts: 'sec-prompts',
+      custom: 'sec-custom'
+    };
+    Object.entries(sectionMap).forEach(([key, secId]) => {
+      const hide = hiddenSet.has(key);
+      const secEl = $(secId);
+      if (secEl) secEl.classList.toggle('hidden', hide);
+      const jump = document.querySelector(`#sectionJumps .jump-link[data-section="${secId}"]`);
+      if (jump) jump.classList.toggle('hidden', hide);
+    });
+    document.querySelectorAll('[data-edu-section]').forEach((card) => {
+      const eduKey = card.getAttribute('data-edu-section');
+      card.classList.toggle('hidden', Boolean(eduKey && hiddenSet.has(eduKey)));
+    });
+  }
+
+  function initSectionCollapseButtons() {
+    if (!els.profileForm) return;
+    els.profileForm.querySelectorAll(':scope > .form-section').forEach((sec) => {
+      const header = sec.querySelector(':scope > .section-header');
+      if (!header || header.querySelector('.sec-collapse-btn')) return;
+      let actions = header.querySelector(':scope > .section-actions');
+      if (!actions) {
+        actions = document.createElement('div');
+        actions.className = 'section-actions';
+        header.appendChild(actions);
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-sm btn-secondary sec-collapse-btn';
+      btn.textContent = '▾';
+      btn.title = 'Collapse or expand section';
+      btn.setAttribute('aria-expanded', 'true');
+      btn.addEventListener('click', () => {
+        const collapsed = sec.classList.toggle('is-collapsed');
+        btn.textContent = collapsed ? '▸' : '▾';
+        btn.setAttribute('aria-expanded', String(!collapsed));
+      });
+      actions.appendChild(btn);
+    });
   }
 
   async function clearClipboardImmediately() {
@@ -6080,6 +6949,10 @@
       els.openFullBtn.classList.add('hidden');
       els.expandLayoutBtn.classList.remove('hidden');
     }
+    if (params.get('sidepanel') === '1') {
+      document.body.classList.add('sidepanel-mode');
+      if (els.openSidePanelBtn) els.openSidePanelBtn.classList.add('hidden');
+    }
 
     const [theme, dateFormat, lockStatus, loadedSettings, hasKey] = await Promise.all([
       Storage.loadTheme(),
@@ -6098,7 +6971,26 @@
     applySettingsToUi();
     renderAppLockStatus(lockStatus);
     bindGlobalListeners();
+    initSectionCollapseButtons();
     initStorageSyncListeners();
+
+    if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (chrome.runtime && chrome.runtime.lastError) return;
+        const t = tabs && tabs[0];
+        if (t) {
+          if (t.id !== undefined) state.activeTabId = t.id;
+          if (t.windowId !== undefined) state.currentWindowId = t.windowId;
+          if (t.url) state.activeTabUrl = t.url;
+        }
+      });
+    }
+    if (typeof chrome !== 'undefined' && chrome.windows && chrome.windows.getCurrent) {
+      chrome.windows.getCurrent((win) => {
+        if (chrome.runtime && chrome.runtime.lastError) return;
+        if (win && win.id !== undefined) state.currentWindowId = win.id;
+      });
+    }
 
     const modeParam = params.get('mode');
     const requestedMode =
@@ -6122,6 +7014,10 @@
       try {
         const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
         const tabUrl = tabs && tabs[0] && tabs[0].url ? tabs[0].url : '';
+        if (tabs && tabs[0]) {
+          if (tabs[0].id !== undefined) state.activeTabId = tabs[0].id;
+          if (tabs[0].windowId !== undefined) state.currentWindowId = tabs[0].windowId;
+        }
         state.activeTabUrl = tabUrl;
         if (tabUrl && state.settings.autoSwitchProfileByDomain !== false) {
           const lowerUrl = tabUrl.toLowerCase();
@@ -6141,6 +7037,7 @@
       }
     }
     hydrateUnlockedVault(profilesStore, context, dateFormat, appliedLog);
+    renderSnapshotsList();
     if (state.settings.openContextOnStart) {
       setContextOpen(true);
     }
@@ -6148,6 +7045,7 @@
     document.addEventListener('pointerdown', resetAutoLockTimer, { passive: true });
     document.addEventListener('keydown', resetAutoLockTimer, { passive: true });
     setMode(requestedMode);
+    syncTopbarOverflow();
     if (requestedMode === 'index') {
       els.searchInput.focus();
     }

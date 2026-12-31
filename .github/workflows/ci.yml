@@ -29,3 +29,22 @@ jobs:
 
       - name: Verify extension zip packaging
         run: npm run package && test -f dist/copydeck-extension.zip
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright & Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+
+      - name: Run Chrome MV3 extension E2E tests
+        run: node tests/e2e/extension.e2e.mjs

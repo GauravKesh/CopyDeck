@@ -74,7 +74,7 @@
   }
 
   function collectVisibleFormFields() {
-    const nodes = Array.from(document.querySelectorAll('input, textarea'));
+    const nodes = Array.from(document.querySelectorAll('input, textarea, select'));
     const metas = [];
     for (const el of nodes) {
       if (el.disabled || el.readOnly) continue;

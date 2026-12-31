@@ -84,12 +84,14 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 - Filter quickly using the sticky category bar, pin favorite cards with **★**, toggle **Prompt Answer Variants** (`Default`, `Startup`, `Enterprise`), check live word/character counts, and export prompts as **`.txt`**.
 - Open the **Command Palette (`Cmd/Ctrl + K` or topbar icon)** to search and copy any item, switch profiles, toggle Privacy Blur, clear your clipboard, detect job info, or trigger Autofill via keyboard.
 
-### 2. Full-Tab & Expanded Multi-Column View
-- Click the **Open in full browser tab (`↗`)** icon to edit or browse comfortably in a dedicated tab.
+### 2. Full-Tab, Chrome Side Panel & Responsive Grid Views
+- Click **Open in Side Panel** in the topbar to dock CopyDeck persistently alongside multi-page ATS forms—fluidly adapting from compact sidebars to multi-column grids as you resize the panel.
+- Click the **Open in full browser tab (`↗`)** icon to edit or browse comfortably in a dedicated tab, with a header **Search Bar** across both **Index** and **Edit** views.
 - Click the **Expand** icon in full-tab mode to switch into a wide multi-column grid layout with a sticky frosted search header & category bar — clamping ultra-long descriptions (`Show full text`) to keep columns balanced.
 
 ### 3. Smart Autofill, On-Page Suggestions & Right-Click Menu
-- **Autofill (`Wand` icon)**: Scans the active webpage tab and fills matching inputs (name, email, phone, DOB, address, LinkedIn, GitHub, portfolio, college/degree/branch/CGPA, current company/role, skills, and tailored prompt answers). Supports `<label>`, `placeholder`, `name`/`id`, and Google Forms `aria-labelledby` / headings while always skipping hidden and password fields.
+- **Autofill (`Wand` icon)**: Scans the active webpage tab and fills matching `<input>`, `<textarea>`, `<select>`, radio button groups, and checkboxes (highlighted briefly on fill). Also auto-matches your **Custom Fields** & **Custom Sections** by label, and surfaces **Unmatched Field** chips after filling for 1-click **+ Save Mapping**.
+- **Raw Phone Digits Copy**: Copy phone numbers without country codes/punctuation in one click via the **Digits** pill alongside **Copy**.
 - **On-Page "Fill with CopyDeck" Suggestions (User-Controlled)**: Optionally detect job/application forms automatically on web pages and display a floating bottom-right **"Fill with CopyDeck"** bar (with profile switcher, **Ignore site**, and dismiss) plus an inline focus chip next to matching inputs. Choose between **Off**, **Selected Sites & ATS Portals Only** (1-click presets like Google Forms, Greenhouse, Lever, Workday, Ashby, SmartRecruiters, LinkedIn, Indeed, Wellfound, or custom domains), or **All Websites** — backed by Chrome `optional_host_permissions` so zero broad website access is requested unless you opt in.
 - **Custom Field Mappings & Website Profile Rules**: Configure portal-specific keyword mappings (e.g. `"work authorization"` → `"Authorized to work"`) and domain-based profile auto-switching (e.g. `greenhouse.io` → `Backend`) inside **Settings → Autofill Behavior**.
 - **Customizable Right-Click Paste**: Right-click any editable box → **CopyDeck — Paste Field** → pick standard fields or up to 8 active Custom Fields. Choose which fields appear in the menu under **Settings → Privacy & Security**.
@@ -107,12 +109,13 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
   - Live-substitute `{company}`, `{role}`, `{today}`, `{fullName}`, `{university}`, `{cgpa}`, and `{topSkills}` across Prompts, Custom Fields, and Custom Sections (including **+ Cover Letter** starter templates and named **Answer Variants**).
   - Automatic **Duplicate Application Warning** alerts you if the open tab URL or company + role is already logged in Applied Tracker.
 
-### 6. Applied Jobs Tracker & Analytics
-- View compact stats (`Total`, `Last 7 Days`, `Response Rate %`, and `Follow-ups Due`), track stage history (`Applied → Interview → Offer`), set **Follow-up Reminders** (type `YYYY-MM-DD` or pick from calendar), detect job info from the current tab, and export everything as CSV.
+### 6. Applied Jobs Tracker, Kanban & Due Badges
+- View compact stats (`Total`, `Last 7 Days`, `Response Rate %`, and `Follow-ups Due`), filter by status or search query, switch between **List** and **Kanban Board** views, track stage history (`Applied → Interview → Offer`), attach application **Notes**, set **Follow-up Reminders** (also shown as a due badge count on CopyDeck's toolbar icon), and export as CSV.
 
-### 7. Apple-Style Sidebar Settings (`Privacy`, `Display`, `Copy & Shortcuts`, `Autofill`)
+### 7. Safety, Snapshots & Apple-Style Settings (`Privacy`, `Display`, `Copy & Shortcuts`, `Autofill`)
+- **Undo Toast & Local Snapshots**: Get a 5-second **Undo** toast when deleting items or logged applications, plus up to 5 local **Restore Snapshots** auto-saved before imports/clears (encrypted inside the vault when App Lock is enabled).
 - **Privacy & Security**: Toggle App Lock, configure auto-lock inactivity timeout, set a **Privacy Key**, expand collapsible field groups across **55 fields in 11 sections** to pick what Privacy Blur hides & edit-locks, block copying blurred fields, auto-blur on startup, choose **Copy Toast Notifications** (`Show Field Name`, `Generic`, or `Off`), clear clipboard immediately, and customize right-click paste fields.
-- **Appearance & Display**: Theme (`System` / `Light` / `Dark`), Default Tab & Category, Date Format, Interface Text Scale, Compact Density, Number Badges, Category Bar visibility, and Multiline Auto-Expand.
+- **Appearance & Display**: Theme (`System` / `Light` / `Dark`), Default Tab & Category, Date Format, Interface Text Scale, Compact Density, Number Badges, Category Bar visibility, Multiline Auto-Expand, and **Hidden Sections** (hide unused sections like `10th` / `12th` without deleting saved data).
 - **Copy & Shortcuts**: Whitespace trimming, single-line flattening, number quick-copy toggles, and shortcut reference.
 - **Autofill Behavior**: Prompt fill toggle, confirm-before-overwrite, auto-close popup after fill, auto-log applied after fill, exclude blurred fields, skip work/academic details, custom field mappings, and domain-to-profile rules.
 
@@ -124,7 +127,8 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 | :--- | :--- | :--- |
 | **`Command + Shift + M`** (Mac) / **`Alt + Shift + M`** (Win/Linux) | Open CopyDeck popup | Any browser tab |
 | **`Command + K`** (Mac) / **`Ctrl + K`** (Win/Linux) | Open Command Palette | Anywhere inside CopyDeck |
-| **`/`** | Focus search bar | Universal Index |
+| **`/`** | Focus search bar | Universal Index & Full/Side-Panel Edit |
+| **`?`** | Open Shortcuts & What's New dialog | Anywhere inside CopyDeck |
 | **`1` – `9`** | Copy item #1 through #9 | Universal Index (when not typing) |
 | **`↑` / `↓`** then **`Enter`** | Highlight and copy an item | Universal Index & Command Palette |
 | **`Escape`** | Close palette, menus, Settings, or dialogs (or clear focused search) | Everywhere |
