@@ -278,15 +278,21 @@ if (typeof chrome !== 'undefined' && chrome.permissions) {
 if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     const Storage = globalThis.MyDataStorage;
+    if (!Storage) return;
     if (
       areaName === 'local' &&
-      Storage &&
-      (changes[Storage.SETTINGS_KEY] || changes[Storage.PROFILES_KEY] || changes[Storage.STORAGE_KEY])
+      (changes[Storage.SETTINGS_KEY] ||
+        changes[Storage.PROFILES_KEY] ||
+        changes[Storage.STORAGE_KEY] ||
+        changes[Storage.LOCKED_VAULT_KEY] ||
+        changes[Storage.LOCK_META_KEY])
     ) {
       syncContextMenus();
-      if (changes[Storage.SETTINGS_KEY]) {
+      if (changes[Storage.SETTINGS_KEY] || changes[Storage.LOCK_META_KEY]) {
         syncFormDetectorScripts();
       }
+    } else if (areaName === 'session' && changes[Storage.SESSION_PASS_KEY]) {
+      syncContextMenus();
     }
   });
 }

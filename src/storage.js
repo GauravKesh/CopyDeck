@@ -302,6 +302,13 @@
 
   let sessionMemoryPass = '';
   let vaultWriteQueue = Promise.resolve();
+  let localStoreWriteQueue = Promise.resolve();
+
+  function queueLocalStoreWrite(fn) {
+    const next = localStoreWriteQueue.then(() => fn());
+    localStoreWriteQueue = next.catch(() => {});
+    return next;
+  }
 
   function hasChromeStorage() {
     return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
@@ -698,11 +705,13 @@
       }));
       return normalized;
     }
-    await Promise.all([
-      writeRaw(PROFILES_KEY, normalized),
-      writeRaw(STORAGE_KEY, active.data)
-    ]);
-    return normalized;
+    return queueLocalStoreWrite(async () => {
+      await Promise.all([
+        writeRaw(PROFILES_KEY, normalized),
+        writeRaw(STORAGE_KEY, active.data)
+      ]);
+      return normalized;
+    });
   }
 
   async function loadProfile() {
@@ -712,18 +721,44 @@
   }
 
   async function saveProfile(profile) {
-    const store = await loadProfilesStore();
     const normalized = Core.normalizeProfile(profile);
     normalized.updatedAt = new Date().toISOString();
-    const idx = store.profiles.findIndex((p) => p.id === store.activeProfileId);
-    if (idx >= 0) {
-      store.profiles[idx].data = normalized;
-    } else {
-      store.profiles.unshift({ id: 'default', name: 'Default', data: normalized });
-      store.activeProfileId = 'default';
+    if (await isAppLockEnabled()) {
+      await queueVaultWrite((vault) => {
+        const nextStore = normalizeProfilesStore(vault.profilesStore, null);
+        const idx = nextStore.profiles.findIndex((p) => p.id === nextStore.activeProfileId);
+        if (idx >= 0) {
+          nextStore.profiles[idx].data = normalized;
+        } else {
+          nextStore.profiles.unshift({ id: 'default', name: 'Default', data: normalized });
+          nextStore.activeProfileId = 'default';
+        }
+        return {
+          ...vault,
+          profilesStore: nextStore
+        };
+      });
+      return normalized;
     }
-    await saveProfilesStore(store);
-    return normalized;
+    return queueLocalStoreWrite(async () => {
+      const [rawStore, legacyProfile] = await Promise.all([
+        readRaw(PROFILES_KEY),
+        readRaw(STORAGE_KEY)
+      ]);
+      const store = normalizeProfilesStore(rawStore, legacyProfile);
+      const idx = store.profiles.findIndex((p) => p.id === store.activeProfileId);
+      if (idx >= 0) {
+        store.profiles[idx].data = normalized;
+      } else {
+        store.profiles.unshift({ id: 'default', name: 'Default', data: normalized });
+        store.activeProfileId = 'default';
+      }
+      await Promise.all([
+        writeRaw(PROFILES_KEY, store),
+        writeRaw(STORAGE_KEY, normalized)
+      ]);
+      return normalized;
+    });
   }
 
   async function loadDateFormat() {
@@ -1543,6 +1578,7 @@
     APPLIED_LOG_KEY,
     LOCK_META_KEY,
     LOCKED_VAULT_KEY,
+    SESSION_PASS_KEY,
     SETTINGS_KEY,
     PRIVACY_KEY_VERIFIER_KEY,
     PRIVACY_BLUR_GROUPS,

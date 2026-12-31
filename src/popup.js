@@ -37,7 +37,12 @@
     activeTabUrl: '',
     copiedId: null,
     saveTimer: null,
+    profileDirty: false,
+    saveInFlightPromise: null,
     contextSaveTimer: null,
+    contextDirty: false,
+    lastSyncedUpdatedAt: '',
+    lastSyncedProfileNamesSig: '',
     toastTimer: null,
     clipboardClearTimer: null,
     autoLockTimer: null,
@@ -104,6 +109,9 @@
     els.editMoreBtn = $('editMoreBtn');
     els.editMoreMenu = $('editMoreMenu');
     els.profileForm = $('profileForm');
+    els.editSearchEmptyState = $('editSearchEmptyState');
+    els.editEmptySubtitle = $('editEmptySubtitle');
+    els.editClearSearchBtn = $('editClearSearchBtn');
     els.jsonEditorPane = $('jsonEditorPane');
     els.jsonEditorTitle = $('jsonEditorTitle');
     els.jsonEditorHint = $('jsonEditorHint');
@@ -362,10 +370,13 @@
   async function selectProfileById(profileId) {
     closeProfileMenu();
     if (!profileId || profileId === state.profilesStore.activeProfileId) return;
+    await flushProfileSave();
     state.profilesStore.activeProfileId = profileId;
-    await Storage.saveProfilesStore(state.profilesStore);
+    const savedStore = await Storage.saveProfilesStore(state.profilesStore);
+    state.profilesStore = savedStore;
     const active = getActiveProfileEntry();
     state.profile = active.data;
+    recordSyncedStoreState(state.profilesStore);
     state.focusedIndex = -1;
     renderProfileSelect();
     renderAllEditors();
@@ -487,13 +498,156 @@
     setActiveSectionNav(activeId);
   }
 
+  function collectElementSearchText(el, excludeNestedSubcards) {
+    if (!el) return '';
+    const parts = [];
+    const textEls = el.querySelectorAll('h2, .section-hint, .subcard-title, label, .security-lock-title, .btn');
+    textEls.forEach((node) => {
+      if (excludeNestedSubcards && node.closest('.subcard') && node.closest('.subcard') !== el) {
+        return;
+      }
+      const txt = (node.textContent || '').trim();
+      if (txt) parts.push(txt);
+    });
+    const inputEls = el.querySelectorAll('input, textarea');
+    inputEls.forEach((inp) => {
+      if (excludeNestedSubcards && inp.closest('.subcard') && inp.closest('.subcard') !== el) {
+        return;
+      }
+      if (inp.value) parts.push(inp.value);
+      if (inp.placeholder) parts.push(inp.placeholder);
+    });
+    return parts.join(' ').toLowerCase();
+  }
+
+  function matchesEditTokens(textLower, tokens) {
+    return tokens.every((tok) => Core.tokenMatchesText(tok, textLower));
+  }
+
+  function filterEditView() {
+    if (!els.profileForm) return;
+    const rawQuery = (state.searchQuery || '').trim();
+    const tokens = rawQuery ? rawQuery.toLowerCase().split(/\s+/).filter(Boolean) : [];
+
+    els.profileForm.querySelectorAll('.edit-search-hidden').forEach((el) => {
+      el.classList.remove('edit-search-hidden');
+    });
+    document.querySelectorAll('#sectionJumps .jump-link.is-dimmed').forEach((el) => {
+      el.classList.remove('is-dimmed');
+    });
+
+    if (els.editSearchEmptyState) {
+      els.editSearchEmptyState.classList.add('hidden');
+    }
+
+    if (tokens.length === 0) {
+      updateScrollspy();
+      return;
+    }
+
+    let visibleSectionCount = 0;
+    const sections = els.profileForm.querySelectorAll(':scope > .form-section');
+    sections.forEach((sec) => {
+      const h2 = sec.querySelector(':scope > .section-header h2');
+      const hint = sec.querySelector(':scope > .section-hint');
+      const secHeaderText = `${h2 ? h2.textContent : ''} ${hint ? hint.textContent : ''}`.toLowerCase();
+      const wholeSectionMatches = matchesEditTokens(secHeaderText, tokens);
+
+      if (wholeSectionMatches) {
+        visibleSectionCount += 1;
+        return;
+      }
+
+      let hasVisibleChild = false;
+      const children = Array.from(sec.children);
+      for (const child of children) {
+        if (child.classList.contains('section-header') || child.classList.contains('section-hint')) {
+          continue;
+        }
+        if (child.classList.contains('field')) {
+          const match = matchesEditTokens(collectElementSearchText(child, false), tokens);
+          child.classList.toggle('edit-search-hidden', !match);
+          if (match) hasVisibleChild = true;
+        } else if (child.classList.contains('grid-2')) {
+          const fields = Array.from(child.querySelectorAll(':scope > .field'));
+          let gridVisible = 0;
+          fields.forEach((f) => {
+            const match = matchesEditTokens(collectElementSearchText(f, false), tokens);
+            f.classList.toggle('edit-search-hidden', !match);
+            if (match) gridVisible += 1;
+          });
+          child.classList.toggle('edit-search-hidden', gridVisible === 0);
+          if (gridVisible > 0) hasVisibleChild = true;
+        } else if (child.classList.contains('repeatable-list')) {
+          const cards = Array.from(child.querySelectorAll(':scope > .subcard'));
+          let cardsVisible = 0;
+          cards.forEach((card) => {
+            const nestedCards = Array.from(card.querySelectorAll(':scope > .repeatable-list > .subcard'));
+            const cardOwnText = collectElementSearchText(card, nestedCards.length > 0);
+            if (matchesEditTokens(cardOwnText, tokens)) {
+              cardsVisible += 1;
+            } else if (nestedCards.length > 0) {
+              let nestedVisible = 0;
+              nestedCards.forEach((nc) => {
+                const match = matchesEditTokens(collectElementSearchText(nc, false), tokens);
+                nc.classList.toggle('edit-search-hidden', !match);
+                if (match) nestedVisible += 1;
+              });
+              card.classList.toggle('edit-search-hidden', nestedVisible === 0);
+              if (nestedVisible > 0) cardsVisible += 1;
+            } else {
+              card.classList.add('edit-search-hidden');
+            }
+          });
+          child.classList.toggle('edit-search-hidden', cardsVisible === 0);
+          if (cardsVisible > 0) hasVisibleChild = true;
+        } else if (
+          child.classList.contains('backup-actions') ||
+          child.classList.contains('security-lock-card')
+        ) {
+          const match = matchesEditTokens(collectElementSearchText(child, false), tokens);
+          child.classList.toggle('edit-search-hidden', !match);
+          if (match) hasVisibleChild = true;
+        }
+      }
+
+      if (!hasVisibleChild && sec.id === 'sec-profiles') {
+        const profText = `${secHeaderText} ${(els.profileSelectLabel && els.profileSelectLabel.textContent) || ''}`.toLowerCase();
+        hasVisibleChild = matchesEditTokens(profText, tokens);
+      }
+
+      sec.classList.toggle('edit-search-hidden', !hasVisibleChild);
+      const jump = sec.id ? document.querySelector(`#sectionJumps .jump-link[data-section="${sec.id}"]`) : null;
+      if (jump) jump.classList.toggle('is-dimmed', !hasVisibleChild);
+      if (hasVisibleChild) {
+        visibleSectionCount += 1;
+      }
+    });
+
+    if (els.editSearchEmptyState) {
+      els.editSearchEmptyState.classList.toggle('hidden', visibleSectionCount > 0);
+      if (els.editEmptySubtitle) {
+        els.editEmptySubtitle.textContent = `No edit fields matched "${rawQuery}".`;
+      }
+    }
+    updateScrollspy();
+  }
+
   function syncSearchPlacement() {
     if (!els.searchRow || !els.searchPanel || !els.topbarSearchSlot) return;
     const isFull = document.body.classList.contains('full-mode');
+    const isEdit = state.activeMode === 'edit';
+    const isIndex = state.activeMode === 'index';
     const shouldMoveToHeader =
-      isFull && state.activeMode === 'index' && window.innerWidth >= 860;
+      isFull && ((isIndex && window.innerWidth >= 860) || isEdit);
     const wasFocused = document.activeElement === els.searchInput;
     const targetParent = shouldMoveToHeader ? els.topbarSearchSlot : els.searchPanel;
+
+    if (els.searchInput) {
+      els.searchInput.placeholder = isEdit
+        ? 'Search edit fields & sections (/)...'
+        : 'Search or press 1–9...';
+    }
 
     if (els.searchRow.parentElement !== targetParent) {
       if (shouldMoveToHeader) {
@@ -506,6 +660,7 @@
       }
     }
     document.body.classList.toggle('search-in-header', shouldMoveToHeader);
+    document.body.classList.toggle('edit-mode', isEdit);
     if (isFull && els.topbar) {
       document.documentElement.style.setProperty('--topbar-height', `${els.topbar.offsetHeight}px`);
     }
@@ -514,6 +669,10 @@
   function setMode(mode) {
     const validModes = new Set(['index', 'edit', 'applied', 'settings']);
     const nextMode = validModes.has(mode) ? mode : 'index';
+    const prevMode = state.activeMode;
+    if (prevMode === 'edit' && nextMode !== 'edit' && (state.saveTimer || state.profileDirty)) {
+      flushProfileSave();
+    }
     if (nextMode === 'settings' && state.activeMode !== 'settings') {
       state.lastNonSettingsMode = state.activeMode || 'index';
     }
@@ -548,7 +707,7 @@
       els.searchInput.focus();
     } else if (isEdit) {
       updateIndexCount();
-      updateScrollspy();
+      filterEditView();
     } else if (isApplied) {
       updateIndexCount();
       renderAppliedLog();
@@ -838,13 +997,14 @@
       imported = Storage.parseImportedJson(text);
     }
     state.profile = imported;
-    await persistProfileNow();
+    await persistProfileNow(true);
     renderAllEditors();
     renderIndex();
     return imported;
   }
 
-  function openFullView() {
+  async function openFullView() {
+    await Promise.all([flushProfileSave(), flushContextSave()]);
     const targetPath = `src/popup.html?full=1&mode=${encodeURIComponent(state.activeMode)}`;
     if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create && chrome.runtime && chrome.runtime.getURL) {
       chrome.tabs.create({ url: chrome.runtime.getURL(targetPath) });
@@ -1709,6 +1869,7 @@
     titleGroup.prepend(handle);
 
     card.addEventListener('dragstart', (ev) => {
+      ev.stopPropagation();
       activeDragState = { listArray, fromIdx: idx };
       card.classList.add('dragging');
       if (ev.dataTransfer) {
@@ -1722,6 +1883,7 @@
         return;
       }
       ev.preventDefault();
+      ev.stopPropagation();
       if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
       const rect = card.getBoundingClientRect();
       const before = ev.clientY < rect.top + rect.height / 2;
@@ -1736,6 +1898,7 @@
     card.addEventListener('drop', (ev) => {
       if (!activeDragState || activeDragState.listArray !== listArray) return;
       ev.preventDefault();
+      ev.stopPropagation();
       const fromIdx = activeDragState.fromIdx;
       const rect = card.getBoundingClientRect();
       const before = ev.clientY < rect.top + rect.height / 2;
@@ -1753,7 +1916,8 @@
       scheduleProfileSave();
     });
 
-    card.addEventListener('dragend', () => {
+    card.addEventListener('dragend', (ev) => {
+      ev.stopPropagation();
       activeDragState = null;
       document.querySelectorAll('.subcard.dragging, .subcard.drag-over-above, .subcard.drag-over-below').forEach((el) => {
         el.classList.remove('dragging', 'drag-over-above', 'drag-over-below');
@@ -2246,11 +2410,20 @@
     prompts: { label: 'e.g. Expected Role / Goal', value: 'Supports {company} and {role}...' }
   };
 
+  function focusFirstInputInCard(cardEl) {
+    if (!cardEl) return;
+    const inp = cardEl.querySelector('input:not([type="hidden"]):not([type="date"]), textarea');
+    if (inp && typeof inp.focus === 'function') {
+      inp.focus();
+    }
+  }
+
   function renderKeyValueList(containerEl, list, placeholders) {
     if (!containerEl) return;
     const ph = placeholders || {};
     containerEl.replaceChildren();
-    list.forEach((cf, idx) => {
+    const safeList = Array.isArray(list) ? list : [];
+    safeList.forEach((cf, idx) => {
       const card = document.createElement('div');
       card.className = 'subcard';
 
@@ -2260,11 +2433,11 @@
       titleGroup.className = 'subcard-title-group';
       const title = document.createElement('h3');
       title.className = 'subcard-title';
-      title.textContent = cf.label.trim() || `Field ${idx + 1}`;
+      title.textContent = (cf.label || '').trim() || `Field ${idx + 1}`;
       titleGroup.appendChild(title);
 
-      attachCardDragReorder(card, titleGroup, list, idx, () =>
-        renderKeyValueList(containerEl, list, ph)
+      attachCardDragReorder(card, titleGroup, safeList, idx, () =>
+        renderKeyValueList(containerEl, safeList, ph)
       );
 
       const btnRow = document.createElement('div');
@@ -2278,10 +2451,10 @@
         upBtn.textContent = '↑';
         upBtn.title = 'Move up';
         upBtn.addEventListener('click', () => {
-          const prev = list[idx - 1];
-          list[idx - 1] = cf;
-          list[idx] = prev;
-          renderKeyValueList(containerEl, list, ph);
+          const prev = safeList[idx - 1];
+          safeList[idx - 1] = cf;
+          safeList[idx] = prev;
+          renderKeyValueList(containerEl, safeList, ph);
           scheduleProfileSave();
         });
         btnRow.appendChild(upBtn);
@@ -2292,8 +2465,8 @@
       delBtn.className = 'btn btn-sm btn-danger';
       delBtn.textContent = 'Remove';
       delBtn.addEventListener('click', () => {
-        list.splice(idx, 1);
-        renderKeyValueList(containerEl, list, ph);
+        safeList.splice(idx, 1);
+        renderKeyValueList(containerEl, safeList, ph);
         scheduleProfileSave();
       });
       btnRow.appendChild(delBtn);
@@ -2324,19 +2497,30 @@
       card.append(header, grid);
       containerEl.appendChild(card);
     });
+    applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
   }
 
   function renderCustomFieldsEditor() {
+    if (!Array.isArray(state.profile.customFields)) {
+      state.profile.customFields = [];
+    }
     renderKeyValueList(els.customFieldsList, state.profile.customFields);
   }
 
   function renderExtraSectionsEditor() {
     if (!els.extraSectionsList) return;
     els.extraSectionsList.replaceChildren();
-    const sections = state.profile.extraSections || [];
+    if (!Array.isArray(state.profile.extraSections)) {
+      state.profile.extraSections = [];
+    }
+    const sections = state.profile.extraSections;
     sections.forEach((sec, idx) => {
+      if (!Array.isArray(sec.items)) {
+        sec.items = [];
+      }
       const card = document.createElement('div');
       card.className = 'subcard';
+      card.setAttribute('data-extra-section-id', sec.id || '');
 
       const header = document.createElement('div');
       header.className = 'subcard-header';
@@ -2344,7 +2528,7 @@
       titleGroup.className = 'subcard-title-group';
       const title = document.createElement('h3');
       title.className = 'subcard-title';
-      title.textContent = sec.title.trim() || `Custom Section ${idx + 1}`;
+      title.textContent = (sec.title || '').trim() || `Custom Section ${idx + 1}`;
       titleGroup.appendChild(title);
 
       attachCardDragReorder(card, titleGroup, sections, idx, renderExtraSectionsEditor);
@@ -2352,13 +2536,23 @@
       const btnRow = document.createElement('div');
       btnRow.className = 'section-actions';
 
+      const itemsContainer = document.createElement('div');
+      itemsContainer.className = 'repeatable-list';
+      const itemPlaceholders = {
+        label: 'Field (e.g. Event / Paper)',
+        value: 'Value / Details',
+        blurCat: 'custom.sections'
+      };
+
       const addItemBtn = document.createElement('button');
       addItemBtn.type = 'button';
       addItemBtn.className = 'btn btn-sm btn-secondary';
       addItemBtn.textContent = '+ Add Item';
       addItemBtn.addEventListener('click', () => {
+        if (!Array.isArray(sec.items)) sec.items = [];
         sec.items.push({ id: uniqueId('ext-item'), label: '', value: '' });
-        renderExtraSectionsEditor();
+        renderKeyValueList(itemsContainer, sec.items, itemPlaceholders);
+        focusFirstInputInCard(itemsContainer.lastElementChild);
         scheduleProfileSave();
       });
 
@@ -2388,25 +2582,23 @@
         }
       );
 
-      const itemsContainer = document.createElement('div');
-      itemsContainer.className = 'repeatable-list';
-      renderKeyValueList(itemsContainer, sec.items, {
-        label: 'Field (e.g. Event / Paper)',
-        value: 'Value / Details',
-        blurCat: 'custom.sections'
-      });
+      renderKeyValueList(itemsContainer, sec.items, itemPlaceholders);
 
       card.append(header, titleField, itemsContainer);
       els.extraSectionsList.appendChild(card);
     });
+    applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
   }
 
   function renderSectionCustomFieldsEditors() {
+    if (!state.profile.sectionCustomFields || typeof state.profile.sectionCustomFields !== 'object') {
+      state.profile.sectionCustomFields = Core.normalizeProfile({}).sectionCustomFields;
+    }
     const scf = state.profile.sectionCustomFields;
     for (const key of Core.SECTION_CUSTOM_KEYS) {
       const container = $(`secCustom_${key}`);
-      const list = scf[key] || [];
-      renderKeyValueList(container, list, {
+      if (!Array.isArray(scf[key])) scf[key] = [];
+      renderKeyValueList(container, scf[key], {
         ...SECTION_CUSTOM_PLACEHOLDERS[key],
         multiline: key === 'prompts'
       });
@@ -2659,27 +2851,81 @@
     applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
   }
 
+  function getProfilesMetaSignature(store) {
+    if (!store || !Array.isArray(store.profiles)) return '';
+    return `${store.activeProfileId || ''}|${store.profiles.map((p) => `${p.id}:${p.name}`).join(',')}`;
+  }
+
+  function recordSyncedStoreState(store) {
+    const active =
+      store && Array.isArray(store.profiles)
+        ? store.profiles.find((p) => p.id === store.activeProfileId) || store.profiles[0]
+        : null;
+    state.lastSyncedUpdatedAt = (active && active.data && active.data.updatedAt) || '';
+    state.lastSyncedProfileNamesSig = getProfilesMetaSignature(store);
+  }
+
   function scheduleProfileSave() {
+    state.profileDirty = true;
     els.saveStatus.textContent = 'Saving...';
     els.saveStatus.classList.add('saving');
+    updateIndexCount();
     clearTimeout(state.saveTimer);
     state.saveTimer = setTimeout(() => {
+      state.saveTimer = null;
       persistProfileNow();
     }, 220);
   }
 
-  async function persistProfileNow() {
-    try {
-      const active = getActiveProfileEntry();
-      const saved = await Storage.saveProfile(state.profile);
-      state.profile = saved;
-      if (active) active.data = saved;
-      els.saveStatus.textContent = 'Saved';
-      els.saveStatus.classList.remove('saving');
-      updateIndexCount();
-    } catch {
-      els.saveStatus.textContent = 'Save error';
-      showToast('Could not save profile changes', true);
+  async function persistProfileNow(forceImmediate) {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = null;
+    if (forceImmediate) {
+      state.profileDirty = true;
+    }
+    if (state.saveInFlightPromise) {
+      state.profileDirty = true;
+      return state.saveInFlightPromise;
+    }
+
+    state.saveInFlightPromise = (async () => {
+      try {
+        while (true) {
+          state.profileDirty = false;
+          const active = getActiveProfileEntry();
+          if (active) active.data = state.profile;
+          const targetProfileId = state.profilesStore.activeProfileId;
+          const saved = await Storage.saveProfile(state.profile);
+          if (state.profilesStore.activeProfileId === targetProfileId) {
+            // Keep live object & nested array references intact so Edit closures never detach
+            state.profile.updatedAt = saved.updatedAt;
+            if (active) active.data = state.profile;
+            recordSyncedStoreState(state.profilesStore);
+          }
+          if (!state.profileDirty) break;
+        }
+        els.saveStatus.textContent = 'Saved';
+        els.saveStatus.classList.remove('saving');
+        updateIndexCount();
+      } catch {
+        els.saveStatus.textContent = 'Save error';
+        showToast('Could not save profile changes', true);
+      } finally {
+        state.saveInFlightPromise = null;
+      }
+    })();
+
+    return state.saveInFlightPromise;
+  }
+
+  async function flushProfileSave() {
+    if (state.saveTimer) {
+      clearTimeout(state.saveTimer);
+      state.saveTimer = null;
+      state.profileDirty = true;
+    }
+    if (state.profileDirty || state.saveInFlightPromise) {
+      await persistProfileNow();
     }
   }
 
@@ -3267,10 +3513,26 @@
   }
 
   function scheduleContextSave() {
+    state.contextDirty = true;
     clearTimeout(state.contextSaveTimer);
     state.contextSaveTimer = setTimeout(() => {
-      Storage.saveContext(state.context).catch(() => {});
+      flushContextSave();
     }, 200);
+  }
+
+  async function flushContextSave() {
+    if (state.contextSaveTimer) {
+      clearTimeout(state.contextSaveTimer);
+      state.contextSaveTimer = null;
+      state.contextDirty = true;
+    }
+    if (!state.contextDirty) return;
+    state.contextDirty = false;
+    try {
+      await Storage.saveContext(state.context);
+    } catch {
+      // Ignore context save failures cleanly
+    }
   }
 
   function downloadTextFile(content, filename, mimeType) {
@@ -3388,6 +3650,7 @@
         confirmLabel: 'Create'
       });
       if (!name || !name.trim()) return;
+      await flushProfileSave();
       const newId = uniqueId('prof');
       state.profilesStore.profiles.push({
         id: newId,
@@ -3395,8 +3658,9 @@
         data: Core.createEmptyProfile()
       });
       state.profilesStore.activeProfileId = newId;
-      await Storage.saveProfilesStore(state.profilesStore);
+      state.profilesStore = await Storage.saveProfilesStore(state.profilesStore);
       state.profile = getActiveProfileEntry().data;
+      recordSyncedStoreState(state.profilesStore);
       renderProfileSelect();
       renderAllEditors();
       renderIndex();
@@ -3414,6 +3678,7 @@
         confirmLabel: 'Duplicate'
       });
       if (!name || !name.trim()) return;
+      await flushProfileSave();
       const newId = uniqueId('prof');
       state.profilesStore.profiles.push({
         id: newId,
@@ -3421,8 +3686,9 @@
         data: Core.normalizeProfile(JSON.parse(JSON.stringify(state.profile)))
       });
       state.profilesStore.activeProfileId = newId;
-      await Storage.saveProfilesStore(state.profilesStore);
+      state.profilesStore = await Storage.saveProfilesStore(state.profilesStore);
       state.profile = getActiveProfileEntry().data;
+      recordSyncedStoreState(state.profilesStore);
       renderProfileSelect();
       renderAllEditors();
       renderIndex();
@@ -3438,8 +3704,11 @@
         confirmLabel: 'Save'
       });
       if (!name || !name.trim()) return;
+      await flushProfileSave();
       active.name = name.trim();
-      await Storage.saveProfilesStore(state.profilesStore);
+      state.profilesStore = await Storage.saveProfilesStore(state.profilesStore);
+      state.profile = getActiveProfileEntry().data;
+      recordSyncedStoreState(state.profilesStore);
       renderProfileSelect();
       showToast(`Renamed to "${active.name}"`);
     });
@@ -3461,12 +3730,14 @@
         danger: true
       });
       if (!ok) return;
+      await flushProfileSave();
       state.profilesStore.profiles = state.profilesStore.profiles.filter(
         (p) => p.id !== active.id
       );
       state.profilesStore.activeProfileId = state.profilesStore.profiles[0].id;
-      await Storage.saveProfilesStore(state.profilesStore);
+      state.profilesStore = await Storage.saveProfilesStore(state.profilesStore);
       state.profile = getActiveProfileEntry().data;
+      recordSyncedStoreState(state.profilesStore);
       renderProfileSelect();
       renderAllEditors();
       renderIndex();
@@ -3505,7 +3776,7 @@
       }
       const parsed = AiHelpers.parseResumeTextToProfile(raw);
       state.profile = AiHelpers.mergeParsedIntoProfile(state.profile, parsed);
-      await persistProfileNow();
+      await persistProfileNow(true);
       renderAllEditors();
       renderIndex();
       els.resumeTextInput.value = '';
@@ -3527,7 +3798,7 @@
         }
         const parsed = AiHelpers.parseResumeTextToProfile(extractedText);
         state.profile = AiHelpers.mergeParsedIntoProfile(state.profile, parsed);
-        await persistProfileNow();
+        await persistProfileNow(true);
         renderAllEditors();
         renderIndex();
         const total = Core.buildUniversalIndex(state.profile, getRenderContext()).length;
@@ -3630,6 +3901,12 @@
         const sectionId = link.getAttribute('data-section');
         const target = sectionId ? $(sectionId) : null;
         if (!target) return;
+        if (target.classList.contains('edit-search-hidden')) {
+          state.searchQuery = '';
+          els.searchInput.value = '';
+          els.clearSearchBtn.classList.add('hidden');
+          filterEditView();
+        }
         setActiveSectionNav(sectionId);
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
@@ -4136,17 +4413,36 @@
       state.focusedIndex = -1;
       const hasQuery = Boolean(state.searchQuery);
       els.clearSearchBtn.classList.toggle('hidden', !hasQuery);
-      renderIndexList();
+      if (state.activeMode === 'edit') {
+        filterEditView();
+      } else {
+        renderIndexList();
+      }
     });
 
-    els.clearSearchBtn.addEventListener('click', () => {
+    function clearActiveSearch(focusInput) {
       state.searchQuery = '';
       els.searchInput.value = '';
       els.clearSearchBtn.classList.add('hidden');
       state.focusedIndex = -1;
-      renderIndexList();
-      els.searchInput.focus();
+      if (state.activeMode === 'edit') {
+        filterEditView();
+      } else {
+        renderIndexList();
+      }
+      if (focusInput) {
+        els.searchInput.focus();
+      }
+    }
+
+    els.clearSearchBtn.addEventListener('click', () => {
+      clearActiveSearch(true);
     });
+    if (els.editClearSearchBtn) {
+      els.editClearSearchBtn.addEventListener('click', () => {
+        clearActiveSearch(true);
+      });
+    }
 
     els.ctxCompany.addEventListener('input', () => {
       state.context.company = els.ctxCompany.value;
@@ -4171,19 +4467,27 @@
     els.emptyImportBtn.addEventListener('click', () => $('importJsonInput').click());
     els.emptyLoadSampleBtn.addEventListener('click', async () => {
       state.profile = Core.createSampleProfile();
-      await persistProfileNow();
+      await persistProfileNow(true);
       renderAllEditors();
       renderIndex();
       showToast('Loaded sample profile');
     });
 
     $('addOtherLinkBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.links.otherLinks)) {
+        state.profile.links.otherLinks = [];
+      }
       state.profile.links.otherLinks.push({ id: uniqueId('link'), platform: '', url: '' });
       renderOtherLinksEditor();
+      applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+      focusFirstInputInCard(els.otherLinksList && els.otherLinksList.lastElementChild);
       scheduleProfileSave();
     });
 
     $('addEducationBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.education.additional)) {
+        state.profile.education.additional = [];
+      }
       state.profile.education.additional.push({
         id: uniqueId('edu'),
         level: '',
@@ -4197,10 +4501,15 @@
         subjectMarks: ''
       });
       renderEducationEditor();
+      applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+      focusFirstInputInCard(els.educationList && els.educationList.lastElementChild);
       scheduleProfileSave();
     });
 
     $('addExperienceBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.experiences)) {
+        state.profile.experiences = [];
+      }
       state.profile.experiences.push({
         id: uniqueId('exp'),
         company: '',
@@ -4212,10 +4521,15 @@
         extraFields: []
       });
       renderExperiencesEditor();
+      applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+      focusFirstInputInCard(els.experiencesList && els.experiencesList.lastElementChild);
       scheduleProfileSave();
     });
 
     $('addProjectBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.projects)) {
+        state.profile.projects = [];
+      }
       state.profile.projects.push({
         id: uniqueId('proj'),
         name: '',
@@ -4226,10 +4540,15 @@
         extraFields: []
       });
       renderProjectsEditor();
+      applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+      focusFirstInputInCard(els.projectsList && els.projectsList.lastElementChild);
       scheduleProfileSave();
     });
 
     $('addOssBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.openSource)) {
+        state.profile.openSource = [];
+      }
       state.profile.openSource.push({
         id: uniqueId('oss'),
         project: '',
@@ -4239,10 +4558,15 @@
         extraFields: []
       });
       renderOssEditor();
+      applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+      focusFirstInputInCard(els.ossList && els.ossList.lastElementChild);
       scheduleProfileSave();
     });
 
     $('addCertificationBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.certifications)) {
+        state.profile.certifications = [];
+      }
       state.profile.certifications.push({
         id: uniqueId('cert'),
         name: '',
@@ -4253,26 +4577,37 @@
         extraFields: []
       });
       renderCertificationsEditor();
+      applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+      focusFirstInputInCard(els.certificationsList && els.certificationsList.lastElementChild);
       scheduleProfileSave();
     });
 
     $('addPromptBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.prompts.customPrompts)) {
+        state.profile.prompts.customPrompts = [];
+      }
       state.profile.prompts.customPrompts.push({
         id: uniqueId('prm'),
         title: '',
         answer: ''
       });
       renderCustomPromptsEditor();
+      applySensitiveEditLocks(Boolean(state.settings && state.settings.privacyBlur));
+      focusFirstInputInCard(els.customPromptsList && els.customPromptsList.lastElementChild);
       scheduleProfileSave();
     });
 
     $('addCustomFieldBtn').addEventListener('click', () => {
+      if (!Array.isArray(state.profile.customFields)) {
+        state.profile.customFields = [];
+      }
       state.profile.customFields.push({
         id: uniqueId('cust'),
         label: '',
         value: ''
       });
       renderCustomFieldsEditor();
+      focusFirstInputInCard(els.customFieldsList && els.customFieldsList.lastElementChild);
       scheduleProfileSave();
     });
 
@@ -4296,8 +4631,11 @@
       });
       renderExtraSectionsEditor();
       scheduleProfileSave();
-      if (els.extraSectionsList && els.extraSectionsList.lastElementChild) {
-        els.extraSectionsList.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const lastCard = els.extraSectionsList && els.extraSectionsList.lastElementChild;
+      if (lastCard) {
+        lastCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const itemContainer = lastCard.querySelector('.repeatable-list');
+        focusFirstInputInCard((itemContainer && itemContainer.lastElementChild) || lastCard);
       }
       showToast(`Added section "${cleanTitle}"`);
     });
@@ -4306,12 +4644,20 @@
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-section-custom');
         if (!Core.SECTION_CUSTOM_KEYS.includes(key)) return;
+        if (!state.profile.sectionCustomFields || typeof state.profile.sectionCustomFields !== 'object') {
+          state.profile.sectionCustomFields = Core.normalizeProfile({}).sectionCustomFields;
+        }
+        if (!Array.isArray(state.profile.sectionCustomFields[key])) {
+          state.profile.sectionCustomFields[key] = [];
+        }
         state.profile.sectionCustomFields[key].push({
           id: uniqueId(`${key}-cf`),
           label: '',
           value: ''
         });
         renderSectionCustomFieldsEditors();
+        const container = $(`secCustom_${key}`);
+        focusFirstInputInCard(container && container.lastElementChild);
         scheduleProfileSave();
       });
     });
@@ -4535,7 +4881,7 @@
 
     $('loadSampleBtn').addEventListener('click', async () => {
       state.profile = Core.createSampleProfile();
-      await persistProfileNow();
+      await persistProfileNow(true);
       renderAllEditors();
       renderIndex();
       showToast('Sample data loaded');
@@ -4552,25 +4898,38 @@
         return;
       }
       state.profile = Core.createEmptyProfile();
-      await persistProfileNow();
+      await persistProfileNow(true);
       renderAllEditors();
       renderIndex();
       showToast('All data cleared');
     });
 
-    // Keyboard shortcuts in Universal Index
+    // Keyboard shortcuts in Universal Index & Edit Mode search
     document.addEventListener('keydown', (ev) => {
       if (els.appDialogBackdrop && !els.appDialogBackdrop.classList.contains('hidden')) return;
-      if (state.activeMode !== 'index') return;
+      if (state.activeMode !== 'index' && state.activeMode !== 'edit') return;
 
       const activeTag = document.activeElement ? document.activeElement.tagName : '';
       const isInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
 
       if (ev.key === '/' && !isInput) {
+        const searchVisible =
+          state.activeMode === 'index' ||
+          document.body.classList.contains('search-in-header');
+        if (searchVisible) {
+          ev.preventDefault();
+          els.searchInput.focus();
+          return;
+        }
+      }
+
+      if (ev.key === 'Escape' && document.activeElement === els.searchInput && state.searchQuery) {
         ev.preventDefault();
-        els.searchInput.focus();
+        els.clearSearchBtn.click();
         return;
       }
+
+      if (state.activeMode !== 'index') return;
 
       if (!isInput && !ev.metaKey && !ev.ctrlKey && !ev.altKey && /^[1-9]$/.test(ev.key)) {
         if (state.settings && state.settings.enableNumberShortcuts === false) return;
@@ -4583,12 +4942,6 @@
             sensitive: isEntrySensitive(targetEntry)
           });
         }
-        return;
-      }
-
-      if (ev.key === 'Escape' && document.activeElement === els.searchInput && state.searchQuery) {
-        ev.preventDefault();
-        els.clearSearchBtn.click();
         return;
       }
 
@@ -5515,6 +5868,12 @@
   }
 
   async function lockVaultNow() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = null;
+    clearTimeout(state.contextSaveTimer);
+    state.contextSaveTimer = null;
+    state.profileDirty = false;
+    state.contextDirty = false;
     await Storage.lockAppNow();
     const empty = Core.createEmptyProfile();
     state.profilesStore = {
@@ -5524,6 +5883,7 @@
     state.profile = empty;
     state.context = { company: '', role: '' };
     state.appliedLog = [];
+    recordSyncedStoreState(state.profilesStore);
     els.ctxCompany.value = '';
     els.ctxRole.value = '';
     renderProfileSelect();
@@ -5542,9 +5902,12 @@
   function hydrateUnlockedVault(profilesStore, context, dateFormat, appliedLog) {
     state.profilesStore = profilesStore;
     state.profile = getActiveProfileEntry().data;
+    state.profileDirty = false;
     state.context = context;
+    state.contextDirty = false;
     state.dateFormat = dateFormat;
     state.appliedLog = appliedLog;
+    recordSyncedStoreState(profilesStore);
     els.ctxCompany.value = context.company || '';
     els.ctxRole.value = context.role || '';
     els.dateFormatSelect.value = dateFormat;
@@ -5555,6 +5918,157 @@
     renderAppliedLog();
     renderIndex();
     updateIndexCount();
+  }
+
+  let syncPollPromise = null;
+
+  async function syncProfilesFromStorageIfChanged() {
+    if (state.profileDirty || state.saveInFlightPromise) return;
+    const lockStatus = await Storage.getAppLockStatus();
+    if (lockStatus.enabled && !lockStatus.unlocked) return;
+    const freshStore = await Storage.loadProfilesStore();
+    const active =
+      freshStore.profiles.find((p) => p.id === freshStore.activeProfileId) || freshStore.profiles[0];
+    const nextUpdatedAt = (active && active.data && active.data.updatedAt) || '';
+    const nextMetaSig = getProfilesMetaSignature(freshStore);
+    if (nextUpdatedAt === state.lastSyncedUpdatedAt && nextMetaSig === state.lastSyncedProfileNamesSig) {
+      return;
+    }
+    state.profilesStore = freshStore;
+    state.profile = getActiveProfileEntry().data;
+    recordSyncedStoreState(freshStore);
+    renderProfileSelect();
+    renderAllEditors();
+    renderIndex();
+  }
+
+  async function syncAllFromStorageSafe() {
+    if (syncPollPromise) return syncPollPromise;
+    syncPollPromise = (async () => {
+      try {
+        const lockStatus = await Storage.getAppLockStatus();
+        renderAppLockStatus(lockStatus);
+        if (lockStatus.enabled && !lockStatus.unlocked) {
+          if (els.lockOverlay && els.lockOverlay.classList.contains('hidden')) {
+            await lockVaultNow();
+          }
+          return;
+        }
+        if (els.lockOverlay && !els.lockOverlay.classList.contains('hidden')) {
+          const [profilesStore, context, dateFormat, appliedLog] = await Promise.all([
+            Storage.loadProfilesStore(),
+            Storage.loadContext(),
+            Storage.loadDateFormat(),
+            Storage.loadAppliedLog()
+          ]);
+          els.lockOverlay.classList.add('hidden');
+          hydrateUnlockedVault(profilesStore, context, dateFormat, appliedLog);
+          return;
+        }
+
+        const [theme, dateFormat, loadedSettings, context, appliedLog] = await Promise.all([
+          Storage.loadTheme(),
+          Storage.loadDateFormat(),
+          Storage.loadSettings(),
+          state.contextDirty ? Promise.resolve(state.context) : Storage.loadContext(),
+          Storage.loadAppliedLog()
+        ]);
+        state.settings = loadedSettings;
+        state.dateFormat = dateFormat;
+        applyTheme(theme);
+        if (!state.contextDirty) {
+          state.context = context;
+          if (document.activeElement !== els.ctxCompany) els.ctxCompany.value = context.company || '';
+          if (document.activeElement !== els.ctxRole) els.ctxRole.value = context.role || '';
+          updateContextIndicator();
+        }
+        state.appliedLog = appliedLog;
+        applySettingsToUi();
+        await syncProfilesFromStorageIfChanged();
+        renderAppliedLog();
+        renderIndex();
+      } catch {
+        // Ignore transient sync errors cleanly
+      } finally {
+        syncPollPromise = null;
+      }
+    })();
+    return syncPollPromise;
+  }
+
+  function initStorageSyncListeners() {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushProfileSave();
+        flushContextSave();
+      } else {
+        syncAllFromStorageSafe();
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      flushProfileSave();
+      flushContextSave();
+    });
+    window.addEventListener('beforeunload', () => {
+      flushProfileSave();
+      flushContextSave();
+    });
+
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+      chrome.storage.onChanged.addListener(async (changes, areaName) => {
+        try {
+          if (areaName === 'session' && changes[Storage.SESSION_PASS_KEY]) {
+            await syncAllFromStorageSafe();
+            return;
+          }
+          if (areaName !== 'local') return;
+
+          if (changes[Storage.LOCK_META_KEY] || changes[Storage.LOCKED_VAULT_KEY]) {
+            await syncAllFromStorageSafe();
+            return;
+          }
+          if (changes[Storage.SETTINGS_KEY]) {
+            state.settings = await Storage.loadSettings();
+            applySettingsToUi();
+            renderIndex();
+            renderAppliedLog();
+          }
+          if (changes[Storage.THEME_KEY]) {
+            applyTheme(await Storage.loadTheme());
+          }
+          if (changes[Storage.DATE_FORMAT_KEY]) {
+            state.dateFormat = await Storage.loadDateFormat();
+            if (els.dateFormatSelect) {
+              els.dateFormatSelect.value = state.dateFormat;
+              syncCustomSelect(els.dateFormatSelect);
+            }
+            updateContextIndicator();
+            renderIndex();
+          }
+          if (changes[Storage.CONTEXT_KEY] && !state.contextDirty) {
+            state.context = await Storage.loadContext();
+            if (document.activeElement !== els.ctxCompany) {
+              els.ctxCompany.value = state.context.company || '';
+            }
+            if (document.activeElement !== els.ctxRole) {
+              els.ctxRole.value = state.context.role || '';
+            }
+            updateContextIndicator();
+            renderIndex();
+          }
+          if (changes[Storage.APPLIED_LOG_KEY]) {
+            state.appliedLog = await Storage.loadAppliedLog();
+            renderAppliedLog();
+            updateDuplicateWarnings();
+          }
+          if (changes[Storage.PROFILES_KEY] || changes[Storage.STORAGE_KEY]) {
+            await syncProfilesFromStorageIfChanged();
+          }
+        } catch {
+          // Ignore sync listener errors if locked or closing
+        }
+      });
+    }
   }
 
   async function init() {
@@ -5584,6 +6098,7 @@
     applySettingsToUi();
     renderAppLockStatus(lockStatus);
     bindGlobalListeners();
+    initStorageSyncListeners();
 
     const modeParam = params.get('mode');
     const requestedMode =

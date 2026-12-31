@@ -414,7 +414,11 @@
       (res) => {
         if (chrome.runtime.lastError || !res) return;
         currentProbe = res;
-        if (!selectedProfileId && res.activeProfileId) {
+        const validSelection =
+          selectedProfileId &&
+          Array.isArray(res.profiles) &&
+          res.profiles.some((p) => p.id === selectedProfileId);
+        if (!validSelection && res.activeProfileId) {
           selectedProfileId = res.activeProfileId;
         }
         renderBanner(res);
@@ -422,11 +426,16 @@
     );
   }
 
-  function scheduleScan() {
+  function scheduleScan(delayMs) {
     clearTimeout(scanTimer);
-    scanTimer = setTimeout(runDetectionScan, 600);
+    scanTimer = setTimeout(runDetectionScan, typeof delayMs === 'number' ? delayMs : 600);
   }
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      scheduleScan(120);
+    }
+  });
   document.addEventListener('focusin', (ev) => {
     updateInlineChip(ev.target);
   });

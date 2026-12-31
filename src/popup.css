@@ -2106,6 +2106,31 @@ body.full-mode.search-in-header .topbar-search-slot {
   margin: 0 8px;
 }
 
+body.full-mode.edit-mode.search-in-header .topbar-search-slot .action-pill-group {
+  display: none;
+}
+
+.edit-search-hidden {
+  display: none !important;
+}
+
+body.full-mode .jump-link.is-dimmed {
+  opacity: 0.42;
+}
+
+@media (max-width: 859px) {
+  body.full-mode.edit-mode.search-in-header .topbar {
+    flex-wrap: wrap;
+  }
+
+  body.full-mode.edit-mode.search-in-header .topbar-search-slot {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: none;
+    margin: 4px 0 0;
+  }
+}
+
 body.full-mode.search-in-header .topbar-search-slot .search-row {
   width: 100%;
 }

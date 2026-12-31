@@ -1285,3 +1285,75 @@ test('On-page form detection & site permission settings normalize and filter acc
   assert.equal(filtered.currentCompany, undefined);
   assert.equal(filtered.whyJoin, undefined);
 });
+
+test('Storage saveProfile serializes concurrent writes and preserves incrementally added custom section items', async () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+
+  try {
+    // Seed initial multi-profile store so activeProfileId !== 'default' is also tested
+    await Storage.saveProfilesStore({
+      activeProfileId: 'prof-work',
+      profiles: [
+        { id: 'default', name: 'Default', data: Core.createEmptyProfile() },
+        { id: 'prof-work', name: 'Work', data: Core.createEmptyProfile() }
+      ]
+    });
+
+    // Simulate creating a Custom Section and incrementally adding items + concurrent saves
+    const live = await Storage.loadProfile();
+    live.extraSections.push({
+      id: 'sec-pub',
+      title: 'Publications',
+      items: [{ id: 'item-1', label: 'NeurIPS 2026', value: 'Distributed Systems Paper' }]
+    });
+
+    const draft2 = Core.normalizeProfile(live);
+    draft2.extraSections[0].items.push({
+      id: 'item-2',
+      label: 'ICML 2026',
+      value: 'Efficient Inference Paper'
+    });
+    draft2.experiences.push({
+      id: 'exp-new',
+      company: 'Stripe',
+      role: 'Staff Engineer',
+      startDate: '2026-01',
+      endDate: 'Present',
+      location: 'Remote',
+      description: 'Core payments'
+    });
+
+    // Fire overlapping saves; FIFO queue must end with the last queued write intact
+    await Promise.all([Storage.saveProfile(live), Storage.saveProfile(draft2)]);
+
+    const reloadedStore = await Storage.loadProfilesStore();
+    assert.equal(reloadedStore.activeProfileId, 'prof-work');
+    assert.equal(reloadedStore.profiles.length, 2);
+
+    const savedWork = await Storage.loadProfile();
+    assert.equal(savedWork.extraSections.length, 1);
+    assert.equal(savedWork.extraSections[0].title, 'Publications');
+    assert.equal(savedWork.extraSections[0].items.length, 2);
+    assert.equal(savedWork.extraSections[0].items[1].label, 'ICML 2026');
+    assert.equal(savedWork.experiences.length, 1);
+    assert.equal(savedWork.experiences[0].company, 'Stripe');
+
+    // Verify all custom section items are indexed and searchable in Universal Index
+    const entries = Core.buildUniversalIndex(savedWork, { company: 'Stripe', role: 'SWE' });
+    const customCard = entries.find((e) => e.id === 'extraSection.sec-pub');
+    assert.ok(customCard);
+    assert.equal(customCard.category, 'custom');
+    assert.equal(customCard.subItems.length, 2);
+    assert.equal(customCard.subItems[0].value, 'Distributed Systems Paper');
+    assert.equal(customCard.subItems[1].value, 'Efficient Inference Paper');
+    assert.equal(Core.filterIndexEntries(entries, 'ICML', 'custom').length, 1);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
