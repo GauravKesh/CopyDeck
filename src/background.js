@@ -256,14 +256,38 @@ async function resolveProfileForPage(store, requestedProfileId) {
   return chosen || null;
 }
 
+async function syncFollowUpBadge() {
+  if (typeof chrome === 'undefined' || !chrome.action || !chrome.action.setBadgeText) return;
+  try {
+    const Storage = globalThis.MyDataStorage;
+    if (!Storage) return;
+    const lockStatus = await Storage.getAppLockStatus();
+    if (lockStatus.enabled && !lockStatus.unlocked) {
+      chrome.action.setBadgeText({ text: '' });
+      return;
+    }
+    const log = await Storage.loadAppliedLog();
+    const stats = Storage.computeAppliedStats(log);
+    const due = Number(stats && stats.dueFollowUps) || 0;
+    chrome.action.setBadgeText({ text: due > 0 ? String(due) : '' });
+    if (due > 0 && chrome.action.setBadgeBackgroundColor) {
+      chrome.action.setBadgeBackgroundColor({ color: '#d97706' });
+    }
+  } catch {
+    // Ignore badge update failures cleanly
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   syncContextMenus();
   syncFormDetectorScripts();
+  syncFollowUpBadge();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   syncContextMenus();
   syncFormDetectorScripts();
+  syncFollowUpBadge();
 });
 
 if (typeof chrome !== 'undefined' && chrome.permissions) {
@@ -285,14 +309,17 @@ if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged)
         changes[Storage.PROFILES_KEY] ||
         changes[Storage.STORAGE_KEY] ||
         changes[Storage.LOCKED_VAULT_KEY] ||
-        changes[Storage.LOCK_META_KEY])
+        changes[Storage.LOCK_META_KEY] ||
+        changes[Storage.APPLIED_LOG_KEY])
     ) {
       syncContextMenus();
+      syncFollowUpBadge();
       if (changes[Storage.SETTINGS_KEY] || changes[Storage.LOCK_META_KEY]) {
         syncFormDetectorScripts();
       }
     } else if (areaName === 'session' && changes[Storage.SESSION_PASS_KEY]) {
       syncContextMenus();
+      syncFollowUpBadge();
     }
   });
 }
@@ -410,13 +437,16 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
         }
         const customRules = msg.singleKey
           ? []
-          : (settings.autofillMappings || []).map((m) => ({
-              pattern: m.pattern,
-              value: Core.applyTemplate(m.value, renderCtx, profile).trim()
-            }));
+          : Autofill.buildCustomMappingRules(
+              profile,
+              settings,
+              renderCtx,
+              settings.privacyBlurFields
+            );
         const rules = Autofill.getSerializableRules();
         const fillOptions = {
           overwriteExisting: Boolean(msg.singleKey || settings.autofillOverwrite),
+          preferRawPhone: Boolean(settings.autofillPhoneDigits),
           customRules
         };
         const results = await chrome.scripting.executeScript({

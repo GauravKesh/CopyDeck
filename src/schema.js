@@ -1721,12 +1721,44 @@
     return { chars: raw.length, words };
   }
 
+  const OUTREACH_STARTERS = [
+    {
+      id: 'cover_letter',
+      label: 'Short Cover Letter',
+      title: 'Short Cover Letter ({company})',
+      answer:
+        'Hi {company} team,\n\nI am {fullName}, a {university} graduate ({cgpa}) experienced in {topSkills}. I am excited to apply for the {role} role and bring strong ownership and production reliability.\n\nThank you,\n{fullName}'
+    },
+    {
+      id: 'referral',
+      label: 'Referral Request',
+      title: 'Referral Request ({company})',
+      answer:
+        'Hi there,\n\nI noticed the {role} opening at {company}. My background in {topSkills} aligns closely with the role requirements, and I would be grateful if you could refer me or point me to the hiring team.\n\nBest regards,\n{fullName}'
+    },
+    {
+      id: 'followup',
+      label: 'Recruiter Follow-Up',
+      title: 'Recruiter Follow-Up ({company})',
+      answer:
+        'Hi {company} Recruiting Team,\n\nI applied for the {role} position on {today} and wanted to reiterate my strong interest. With hands-on experience in {topSkills}, I would welcome the chance to connect.\n\nThank you,\n{fullName}'
+    },
+    {
+      id: 'thankyou',
+      label: 'Interview Thank-You',
+      title: 'Interview Thank-You ({company})',
+      answer:
+        'Hi team,\n\nThank you for taking the time to discuss the {role} role at {company} today. Our conversation further excited me about contributing with {topSkills} to the team.\n\nBest,\n{fullName}'
+    }
+  ];
+
   return {
     SCHEMA_VERSION,
     CATEGORIES,
     CATEGORY_LABELS,
     DATE_FORMATS,
     SECTION_CUSTOM_KEYS,
+    OUTREACH_STARTERS,
     humanizeKey,
     countWordsAndChars,
     createEmptyProfile,

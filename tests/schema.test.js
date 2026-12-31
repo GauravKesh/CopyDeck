@@ -1357,3 +1357,303 @@ test('Storage saveProfile serializes concurrent writes and preserves incremental
     globalThis.localStorage = prevStorage;
   }
 });
+
+test('Phone digit stripper, custom field rules, Outreach starters, Snapshots & hiddenSections work cleanly', async () => {
+  // 1. stripPhoneCountryCode
+  assert.equal(Autofill.stripPhoneCountryCode('+91 98765 43210'), '9876543210');
+  assert.equal(Autofill.stripPhoneCountryCode('+1 (555) 123-4567'), '5551234567');
+  assert.equal(Autofill.stripPhoneCountryCode('98765-43210'), '9876543210');
+
+  // 2. buildCustomMappingRules merges manual mappings + custom fields + custom sections, respecting blur
+  const sample = Core.createSampleProfile();
+  sample.customFields.push({ id: 'cf-visa', label: 'Work Authorization', value: 'Authorized without sponsorship' });
+  sample.extraSections.push({
+    id: 'sec-reloc',
+    title: 'Preferences',
+    items: [{ id: 'it-1', label: 'Willing to Relocate', value: 'Yes' }]
+  });
+  const unblurredRules = Autofill.buildCustomMappingRules(
+    sample,
+    {
+      autofillCustomFields: true,
+      autofillMappings: [{ pattern: 'Work Authorization', value: 'Override Value' }],
+      privacyBlur: true,
+      respectBlurOnAutofill: true
+    },
+    { company: 'Acme', role: 'SWE' },
+    ['custom.sections']
+  );
+  // Explicit rule overrides matching custom field label; blurred custom.sections omitted
+  assert.equal(unblurredRules.find((r) => r.pattern === 'Work Authorization').value, 'Override Value');
+  assert.equal(unblurredRules.some((r) => r.pattern === 'Willing to Relocate'), false);
+
+  // 3. Outreach Starters template resolution
+  assert.ok(Array.isArray(Core.OUTREACH_STARTERS) && Core.OUTREACH_STARTERS.length >= 4);
+  const referral = Core.OUTREACH_STARTERS.find((s) => s.id === 'referral');
+  assert.ok(referral);
+  const renderedReferral = Core.applyTemplate(referral.answer, { company: 'Linear', role: 'Backend' }, sample);
+  assert.ok(renderedReferral.includes('Linear') && renderedReferral.includes('Backend'));
+
+  // 4. Snapshots cap at 5 & hiddenSections normalize cleanly in Storage
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+  try {
+    const cfg = await Storage.saveSettings({
+      autofillCustomFields: false,
+      hiddenSections: ['tenth', 'twelfth', 'bogus'],
+      lastSeenVersion: '1.2.1'
+    });
+    assert.equal(cfg.autofillCustomFields, false);
+    assert.deepEqual(cfg.hiddenSections, ['tenth', 'twelfth']);
+    assert.equal(cfg.lastSeenVersion, '1.2.1');
+
+    for (let i = 1; i <= 6; i += 1) {
+      await Storage.createSnapshot(`Snap ${i}`, sample, 'Default');
+    }
+    const snaps = await Storage.loadSnapshots();
+    assert.equal(snaps.length, 5);
+    assert.equal(snaps[0].label, 'Snap 6');
+    const afterDel = await Storage.deleteSnapshot(snaps[0].id);
+    assert.equal(afterDel.length, 4);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('runPageAutofillInTab fills select, radio, checkbox inputs and reports unmatched labels', () => {
+  const prevWindow = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevEvent = globalThis.Event;
+  const prevCss = globalThis.CSS;
+
+  try {
+    class MockEvent {
+      constructor(type) {
+        this.type = type;
+      }
+    }
+    class MockEl {
+      constructor(props) {
+        Object.assign(this, props);
+        this.style = {};
+        this.events = [];
+      }
+      getBoundingClientRect() {
+        return { width: 120, height: 32 };
+      }
+      getAttribute(k) {
+        return (this.attrs && this.attrs[k]) || '';
+      }
+      closest(sel) {
+        return (this.closestMap && this.closestMap[sel]) || null;
+      }
+      dispatchEvent(ev) {
+        this.events.push(ev.type);
+      }
+    }
+
+    const selectEl = new MockEl({
+      tagName: 'SELECT',
+      type: 'select-one',
+      id: 'sel-country',
+      name: 'country',
+      value: '',
+      selectedIndex: 0,
+      options: [
+        { value: '', text: 'Select Country...', disabled: false },
+        { value: 'IN', text: 'India', disabled: false },
+        { value: 'US', text: 'United States', disabled: false }
+      ],
+      attrs: { 'aria-label': 'Country' }
+    });
+
+    const radioGroupContainer = {
+      getAttribute: () => 'Willing to Relocate',
+      querySelector: () => ({ textContent: 'Willing to Relocate' })
+    };
+    const radioYes = new MockEl({
+      tagName: 'INPUT',
+      type: 'radio',
+      name: 'relocate',
+      value: 'yes',
+      checked: false,
+      attrs: { 'aria-label': 'Yes' },
+      closestMap: {
+        'fieldset, [role="radiogroup"], [role="listitem"]': radioGroupContainer,
+        label: { textContent: 'Yes' }
+      }
+    });
+
+    const cbTerms = new MockEl({
+      tagName: 'INPUT',
+      type: 'checkbox',
+      id: 'cb-agree',
+      name: 'agree',
+      checked: false,
+      attrs: { 'aria-label': 'I agree to privacy terms' }
+    });
+
+    const unknownInput = new MockEl({
+      tagName: 'INPUT',
+      type: 'text',
+      id: 'inp-salary',
+      name: 'salary',
+      value: '',
+      placeholder: 'Desired Salary Band',
+      attrs: { 'aria-label': 'Desired Salary Band' }
+    });
+
+    globalThis.Event = MockEvent;
+    globalThis.CSS = { escape: (s) => s };
+    globalThis.window = {
+      HTMLInputElement: { prototype: {} },
+      HTMLTextAreaElement: { prototype: {} },
+      HTMLSelectElement: { prototype: {} }
+    };
+    globalThis.document = {
+      querySelector: () => null,
+      getElementById: () => null,
+      querySelectorAll: (sel) => {
+        if (sel.includes('radio')) return [radioYes];
+        return [selectEl, radioYes, cbTerms, unknownInput];
+      }
+    };
+
+    const res = Autofill.runPageAutofillInTab(
+      { country: 'India' },
+      Autofill.getSerializableRules(),
+      {
+        customRules: [
+          { pattern: 'willing to relocate', value: 'Yes' },
+          { pattern: 'privacy terms', value: 'true' }
+        ]
+      }
+    );
+
+    assert.equal(selectEl.value, 'IN');
+    assert.equal(radioYes.checked, true);
+    assert.equal(cbTerms.checked, true);
+    assert.equal(res.filledCount, 3);
+    assert.ok(res.unmatchedLabels.includes('Desired Salary Band'));
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDoc;
+    globalThis.Event = prevEvent;
+    globalThis.CSS = prevCss;
+  }
+});
+
+test('Phone autofill handles camelCase, split country codes, number/maxLength fields, and tel non-phone fields', () => {
+  assert.equal(Autofill.extractPhoneCountryCode('+91 98765 43210'), '+91');
+  assert.equal(Autofill.extractPhoneCountryCode('+1 (555) 123-4567'), '+1');
+  assert.equal(Autofill.stripPhoneCountryCode('09876543210'), '9876543210');
+
+  // Specific rules beat generic type=tel (e.g. type=tel for postalCode or phoneCountryCode)
+  const sample = Core.createSampleProfile();
+  const values = Autofill.buildAutofillValues(sample, {});
+  assert.equal(values.mobileDigits, '9876543210');
+  assert.equal(values.phoneCountryCode, '+91');
+
+  const camelPhoneMatch = Autofill.matchFieldRule({ type: 'text', name: 'phoneNumber' }, values);
+  assert.equal(camelPhoneMatch.key, 'mobile');
+  const countryCodeMatch = Autofill.matchFieldRule({ type: 'tel', ariaLabel: 'Phone Country Code' }, values);
+  assert.equal(countryCodeMatch.key, 'phoneCountryCode');
+  const zipTelMatch = Autofill.matchFieldRule({ type: 'tel', name: 'postalCode' }, values);
+  assert.equal(zipTelMatch.key, 'postalCode');
+
+  // Privacy / autofillPhoneDigits filter checks
+  const digitsPrefFiltered = Autofill.filterAutofillValues(values, { autofillPhoneDigits: true }, []);
+  assert.equal(digitsPrefFiltered.mobile, '9876543210');
+  const skipSensitive = Autofill.filterAutofillValues(values, { skipSensitiveAutofill: true }, []);
+  assert.equal(skipSensitive.mobile, undefined);
+  assert.equal(skipSensitive.mobileDigits, undefined);
+  assert.equal(skipSensitive.phoneCountryCode, undefined);
+
+  // runPageAutofillInTab with split Country Code + type=number / maxLength=10 inputs
+  const prevWindow = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevEvent = globalThis.Event;
+  const prevCss = globalThis.CSS;
+  try {
+    class MockEvent {
+      constructor(t) {
+        this.type = t;
+      }
+    }
+    class MockInput {
+      constructor(props) {
+        Object.assign(this, props);
+        this.style = {};
+      }
+      getBoundingClientRect() {
+        return { width: 100, height: 30 };
+      }
+      getAttribute(k) {
+        return (this.attrs && this.attrs[k]) || '';
+      }
+      closest() {
+        return null;
+      }
+      dispatchEvent() {}
+    }
+
+    const codeInp = new MockInput({
+      tagName: 'INPUT',
+      type: 'tel',
+      name: 'countryCode',
+      value: '',
+      attrs: { 'aria-label': 'Phone Country Code' }
+    });
+    const phoneNumInp = new MockInput({
+      tagName: 'INPUT',
+      type: 'tel',
+      name: 'phoneNumber',
+      value: '',
+      attrs: {}
+    });
+    const numericPhone = new MockInput({
+      tagName: 'INPUT',
+      type: 'number',
+      name: 'mobileNumber',
+      value: '',
+      attrs: {}
+    });
+    const zipTel = new MockInput({
+      tagName: 'INPUT',
+      type: 'tel',
+      name: 'postalCode',
+      value: '',
+      attrs: {}
+    });
+
+    globalThis.Event = MockEvent;
+    globalThis.CSS = { escape: (s) => s };
+    globalThis.window = {
+      HTMLInputElement: { prototype: {} },
+      HTMLTextAreaElement: { prototype: {} },
+      HTMLSelectElement: { prototype: {} }
+    };
+    globalThis.document = {
+      querySelector: () => null,
+      getElementById: () => null,
+      querySelectorAll: () => [codeInp, phoneNumInp, numericPhone, zipTel]
+    };
+
+    const res = Autofill.runPageAutofillInTab(values, Autofill.getSerializableRules(), {});
+    assert.equal(codeInp.value, '+91');
+    assert.equal(phoneNumInp.value, '9876543210');
+    assert.equal(numericPhone.value, '9876543210');
+    assert.equal(zipTel.value, '560038');
+    assert.equal(res.filledCount, 4);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDoc;
+    globalThis.Event = prevEvent;
+    globalThis.CSS = prevCss;
+  }
+});

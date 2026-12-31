@@ -8,8 +8,12 @@
     "storage",
     "contextMenus",
     "activeTab",
-    "scripting"
+    "scripting",
+    "sidePanel"
   ],
+  "side_panel": {
+    "default_path": "src/popup.html?sidepanel=1"
+  },
   "optional_host_permissions": [
     "https://*/*",
     "http://*/*"

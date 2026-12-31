@@ -16,6 +16,8 @@
   const THEME_KEY = 'mydata_theme_v1';
   const DATE_FORMAT_KEY = 'copydeck_date_format_v1';
   const APPLIED_LOG_KEY = 'copydeck_applied_log_v1';
+  const SNAPSHOTS_KEY = 'copydeck_snapshots_v1';
+  const MAX_SNAPSHOTS = 5;
   const LOCK_META_KEY = 'copydeck_app_lock_v1';
   const LOCKED_VAULT_KEY = 'copydeck_locked_vault_v1';
   const SESSION_PASS_KEY = 'copydeck_session_passphrase_v1';
@@ -258,6 +260,19 @@
     return host;
   }
 
+  const HIDEABLE_SECTIONS = Object.freeze([
+    { id: 'tenth', label: '10th Standard' },
+    { id: 'twelfth', label: '12th Standard' },
+    { id: 'experience', label: 'Work Experience' },
+    { id: 'skills', label: 'Technical Skills' },
+    { id: 'projects', label: 'Projects' },
+    { id: 'oss', label: 'Open Source' },
+    { id: 'certifications', label: 'Certifications' },
+    { id: 'prompts', label: 'Prompts & Answers' },
+    { id: 'custom', label: 'Custom Fields & Sections' }
+  ]);
+  const VALID_HIDEABLE_SECTIONS = new Set(HIDEABLE_SECTIONS.map((s) => s.id));
+
   const DEFAULT_SETTINGS = Object.freeze({
     privacyBlur: false,
     privacyBlurFields: DEFAULT_BLUR_FIELDS,
@@ -285,6 +300,8 @@
     enableNumberShortcuts: true,
     autofillOverwrite: false,
     autofillPrompts: true,
+    autofillCustomFields: true,
+    autofillPhoneDigits: false,
     confirmOverwriteFill: false,
     closePopupAfterFill: false,
     autoLogOnFill: false,
@@ -293,6 +310,8 @@
     autofillMappings: [],
     domainProfileRules: [],
     autoSwitchProfileByDomain: true,
+    hiddenSections: [],
+    lastSeenVersion: '',
     formSuggestMode: 'off',
     suggestBanner: true,
     suggestInlineChip: true,
@@ -537,7 +556,8 @@
     return {
       profilesStore: normalizeProfilesStore(parsed.profilesStore, null),
       appliedLog: normalizeAppliedEntries(parsed.appliedLog),
-      context: normalizeContextObj(parsed.context)
+      context: normalizeContextObj(parsed.context),
+      snapshots: normalizeSnapshots(parsed.snapshots)
     };
   }
 
@@ -551,7 +571,8 @@
         vaultVersion: 1,
         profilesStore: normalizeProfilesStore(vaultObj.profilesStore, null),
         appliedLog: normalizeAppliedEntries(vaultObj.appliedLog),
-        context: normalizeContextObj(vaultObj.context)
+        context: normalizeContextObj(vaultObj.context),
+        snapshots: normalizeSnapshots(vaultObj.snapshots)
       }),
       passphrase
     );
@@ -589,13 +610,14 @@
       : {
           profilesStore: normalizeProfilesStore(await readRaw(PROFILES_KEY), await readRaw(STORAGE_KEY)),
           appliedLog: normalizeAppliedEntries(await readRaw(APPLIED_LOG_KEY)),
-          context: normalizeContextObj(await readRaw(CONTEXT_KEY))
+          context: normalizeContextObj(await readRaw(CONTEXT_KEY)),
+          snapshots: normalizeSnapshots(await readRaw(SNAPSHOTS_KEY))
         };
 
     await writeLockedVault(sourceVault, passphrase);
     await writeRaw(LOCK_META_KEY, { enabled: true, updatedAt: new Date().toISOString() });
     await setSessionPassphrase(passphrase);
-    await removeRaw([STORAGE_KEY, PROFILES_KEY, APPLIED_LOG_KEY, CONTEXT_KEY]);
+    await removeRaw([STORAGE_KEY, PROFILES_KEY, APPLIED_LOG_KEY, CONTEXT_KEY, SNAPSHOTS_KEY]);
     return sourceVault;
   }
 
@@ -617,7 +639,8 @@
     const vault = {
       profilesStore: normalizeProfilesStore(parsed.profilesStore, null),
       appliedLog: normalizeAppliedEntries(parsed.appliedLog),
-      context: normalizeContextObj(parsed.context)
+      context: normalizeContextObj(parsed.context),
+      snapshots: normalizeSnapshots(parsed.snapshots)
     };
     await setSessionPassphrase(passphrase);
     return vault;
@@ -636,7 +659,8 @@
       writeRaw(PROFILES_KEY, vault.profilesStore),
       writeRaw(STORAGE_KEY, active.data),
       writeRaw(APPLIED_LOG_KEY, vault.appliedLog),
-      writeRaw(CONTEXT_KEY, vault.context)
+      writeRaw(CONTEXT_KEY, vault.context),
+      writeRaw(SNAPSHOTS_KEY, vault.snapshots || [])
     ]);
     await removeRaw([LOCK_META_KEY, LOCKED_VAULT_KEY]);
     await clearSessionPassphrase();
@@ -796,6 +820,66 @@
     return safe;
   }
 
+  function normalizeSnapshots(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((s) => s && typeof s === 'object' && s.data && typeof s.data === 'object')
+      .slice(0, MAX_SNAPSHOTS)
+      .map((s, idx) => ({
+        id: typeof s.id === 'string' && s.id.trim() ? s.id.trim() : `snap-${idx + 1}`,
+        label: typeof s.label === 'string' && s.label.trim() ? s.label.trim().slice(0, 60) : 'Backup Snapshot',
+        profileName: typeof s.profileName === 'string' && s.profileName.trim() ? s.profileName.trim() : 'Default',
+        createdAt: typeof s.createdAt === 'string' && s.createdAt ? s.createdAt : new Date().toISOString(),
+        data: Core.normalizeProfile(s.data)
+      }));
+  }
+
+  async function loadSnapshots() {
+    if (await isAppLockEnabled()) {
+      const vault = await readUnlockedVault();
+      return normalizeSnapshots(vault.snapshots);
+    }
+    return normalizeSnapshots(await readRaw(SNAPSHOTS_KEY));
+  }
+
+  async function createSnapshot(label, profileData, profileName) {
+    const entry = {
+      id: `snap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      label: typeof label === 'string' && label.trim() ? label.trim().slice(0, 60) : 'Manual Snapshot',
+      profileName: typeof profileName === 'string' && profileName.trim() ? profileName.trim() : 'Default',
+      createdAt: new Date().toISOString(),
+      data: Core.normalizeProfile(profileData || Core.createEmptyProfile())
+    };
+    if (await isAppLockEnabled()) {
+      const updated = await queueVaultWrite((vault) => ({
+        ...vault,
+        snapshots: [entry, ...normalizeSnapshots(vault.snapshots)].slice(0, MAX_SNAPSHOTS)
+      }));
+      return normalizeSnapshots(updated.snapshots);
+    }
+    return queueLocalStoreWrite(async () => {
+      const next = [entry, ...normalizeSnapshots(await readRaw(SNAPSHOTS_KEY))].slice(0, MAX_SNAPSHOTS);
+      await writeRaw(SNAPSHOTS_KEY, next);
+      return next;
+    });
+  }
+
+  async function deleteSnapshot(snapshotId) {
+    if (!snapshotId) return loadSnapshots();
+    if (await isAppLockEnabled()) {
+      const updated = await queueVaultWrite((vault) => ({
+        ...vault,
+        snapshots: normalizeSnapshots(vault.snapshots).filter((s) => s.id !== snapshotId)
+      }));
+      return normalizeSnapshots(updated.snapshots);
+    }
+    return queueLocalStoreWrite(async () => {
+      const next = normalizeSnapshots(await readRaw(SNAPSHOTS_KEY)).filter((s) => s.id !== snapshotId);
+      await writeRaw(SNAPSHOTS_KEY, next);
+      return next;
+    });
+  }
+
   async function loadContext() {
     if (await isAppLockEnabled()) {
       const vault = await readUnlockedVault();
@@ -895,6 +979,8 @@
       enableNumberShortcuts: src.enableNumberShortcuts === undefined ? true : Boolean(src.enableNumberShortcuts),
       autofillOverwrite: Boolean(src.autofillOverwrite),
       autofillPrompts: src.autofillPrompts === undefined ? true : Boolean(src.autofillPrompts),
+      autofillCustomFields: src.autofillCustomFields === undefined ? true : Boolean(src.autofillCustomFields),
+      autofillPhoneDigits: Boolean(src.autofillPhoneDigits),
       confirmOverwriteFill: Boolean(src.confirmOverwriteFill),
       closePopupAfterFill: Boolean(src.closePopupAfterFill),
       autoLogOnFill: Boolean(src.autoLogOnFill),
@@ -922,6 +1008,16 @@
         : [],
       autoSwitchProfileByDomain:
         src.autoSwitchProfileByDomain === undefined ? true : Boolean(src.autoSwitchProfileByDomain),
+      hiddenSections: Array.isArray(src.hiddenSections)
+        ? Array.from(
+            new Set(
+              src.hiddenSections
+                .map((id) => String(id || '').trim())
+                .filter((id) => VALID_HIDEABLE_SECTIONS.has(id))
+            )
+          )
+        : [],
+      lastSeenVersion: typeof src.lastSeenVersion === 'string' ? src.lastSeenVersion.trim() : '',
       formSuggestMode: ['off', 'selected_sites', 'all_sites'].includes(src.formSuggestMode)
         ? src.formSuggestMode
         : 'off',
@@ -1576,6 +1672,7 @@
     THEME_KEY,
     DATE_FORMAT_KEY,
     APPLIED_LOG_KEY,
+    SNAPSHOTS_KEY,
     LOCK_META_KEY,
     LOCKED_VAULT_KEY,
     SESSION_PASS_KEY,
@@ -1585,6 +1682,7 @@
     PRIVACY_BLUR_OPTIONS,
     CONTEXT_MENU_OPTIONS,
     SUGGEST_ATS_PRESETS,
+    HIDEABLE_SECTIONS,
     DEFAULT_SETTINGS,
     APPLICATION_STATUSES,
     MAX_IMPORT_BYTES,
@@ -1614,6 +1712,9 @@
     saveDateFormat,
     loadAppliedLog,
     saveAppliedLog,
+    loadSnapshots,
+    createSnapshot,
+    deleteSnapshot,
     computeAppliedStats,
     normalizeJobUrl,
     findDuplicateApplications,

@@ -19,7 +19,7 @@
 
       <div class="topbar-search-slot" id="topbarSearchSlot"></div>
 
-      <div class="topbar-actions">
+      <div class="topbar-actions" id="topbarActions">
         <div class="profile-menu-wrap" id="profileMenuWrap">
           <button
             type="button"
@@ -140,6 +140,19 @@
         <button
           type="button"
           class="icon-btn"
+          id="openSidePanelBtn"
+          title="Open in persistent Chrome Side Panel"
+          aria-label="Open in Chrome Side Panel"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+            <path d="M15 3v18"></path>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
           id="openFullBtn"
           title="Open in full browser tab"
           aria-label="Open in full browser tab"
@@ -180,6 +193,20 @@
         <button
           type="button"
           class="icon-btn"
+          id="openHelpBtn"
+          title="Shortcuts &amp; What's New (?)"
+          aria-label="Keyboard shortcuts and What's New"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <path d="M12 17h.01"></path>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
           id="openSettingsBtn"
           title="Settings &amp; Privacy"
           aria-label="Open Settings and Privacy"
@@ -189,6 +216,25 @@
             <circle cx="12" cy="12" r="3"></circle>
           </svg>
         </button>
+
+        <div class="more-menu-wrap hidden" id="topbarOverflowWrap">
+          <button
+            type="button"
+            class="icon-btn"
+            id="topbarOverflowBtn"
+            title="More actions"
+            aria-label="More toolbar actions"
+            aria-haspopup="menu"
+            aria-expanded="false"
+          >
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+              <circle cx="12" cy="5" r="1.75"></circle>
+              <circle cx="12" cy="12" r="1.75"></circle>
+              <circle cx="12" cy="19" r="1.75"></circle>
+            </svg>
+          </button>
+          <div class="more-menu topbar-overflow-menu hidden" id="topbarOverflowMenu" role="menu" aria-label="More toolbar actions"></div>
+        </div>
       </div>
     </header>
 
@@ -349,6 +395,22 @@
         </div>
 
         <div class="category-chips" id="categoryChips" role="tablist" aria-label="Filter by category"></div>
+      </div>
+
+      <div class="whatsnew-banner hidden" id="whatsNewBanner" role="status">
+        <span class="whatsnew-text" id="whatsNewText"></span>
+        <div class="whatsnew-actions">
+          <button type="button" class="btn btn-sm btn-secondary" id="whatsNewLearnBtn">View Details</button>
+          <button type="button" class="clear-btn" id="whatsNewDismissBtn" aria-label="Dismiss What's New">✕</button>
+        </div>
+      </div>
+
+      <div class="autofill-report-banner hidden" id="autofillReportBanner" role="status">
+        <div class="autofill-report-head">
+          <span id="autofillReportText">Unmatched form fields detected</span>
+          <button type="button" class="clear-btn" id="autofillReportCloseBtn" aria-label="Dismiss fill report">✕</button>
+        </div>
+        <div class="blur-group-chips" id="autofillUnmatchedChips"></div>
       </div>
 
       <div class="duplicate-banner hidden" id="duplicateWarningBanner" role="status"></div>
@@ -749,6 +811,10 @@
             <div class="section-actions">
               <button type="button" class="btn btn-sm btn-secondary" id="addVariantBtn">+ Add Variant</button>
               <button type="button" class="btn btn-sm btn-secondary" id="addCoverLetterStarterBtn">+ Cover Letter</button>
+              <div class="more-menu-wrap" id="outreachMenuWrap">
+                <button type="button" class="btn btn-sm btn-secondary" id="addOutreachBtn" aria-haspopup="menu" aria-expanded="false">+ Outreach ▾</button>
+                <div class="more-menu hidden" id="outreachMenu" role="menu"></div>
+              </div>
               <button type="button" class="btn btn-sm btn-secondary" id="addPromptBtn">+ Add Prompt</button>
               <button type="button" class="btn btn-sm btn-secondary" data-section-custom="prompts">+ Custom Field</button>
             </div>
@@ -855,6 +921,14 @@
               <button type="button" class="btn btn-sm btn-danger hidden" id="disableAppLockBtn">Disable Lock</button>
             </div>
           </div>
+          <div class="security-lock-card snapshots-card">
+            <div class="security-lock-info">
+              <span class="security-lock-title">Local Restore Snapshots</span>
+              <span class="settings-desc">Auto-saved before imports/clears (up to 5)</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-secondary" id="saveSnapshotBtn">+ Save Snapshot</button>
+          </div>
+          <div id="snapshotsList" class="snapshots-list"></div>
         </section>
 
         <div class="empty-state hidden" id="editSearchEmptyState">
@@ -910,6 +984,9 @@
             <span class="index-count" id="appliedCount">0 applications</span>
           </div>
           <div class="section-actions">
+            <button type="button" class="btn btn-sm btn-secondary" id="appliedViewToggleBtn" title="Toggle List or Kanban Board view">
+              Board
+            </button>
             <button type="button" class="btn btn-sm btn-secondary" id="appliedExtractBtn" title="Fill company, role, and URL from active browser tab">
               Detect Page
             </button>
@@ -920,6 +997,11 @@
         </div>
 
         <div class="applied-stats-row" id="appliedStatsRow"></div>
+
+        <div class="applied-filter-bar" id="appliedFilterBar">
+          <input type="search" id="appliedSearchInput" class="applied-search-input" placeholder="Filter by company, role, notes..." autocomplete="off" />
+          <div class="blur-group-chips" id="appliedFilterChips"></div>
+        </div>
 
         <form id="appliedAddForm" class="applied-add-grid">
           <input type="text" id="appliedCompanyInput" placeholder="Company" required />
@@ -932,6 +1014,7 @@
       </div>
 
       <div class="index-list" id="appliedList" role="list"></div>
+      <div class="applied-kanban hidden" id="appliedKanbanBoard"></div>
 
       <div class="empty-state hidden" id="appliedEmptyState">
         <p class="empty-title">No applications logged yet</p>
@@ -1377,6 +1460,16 @@
                 <span class="toggle-slider"></span>
               </span>
             </label>
+
+            <div class="settings-row settings-row-stack">
+              <div class="settings-row-top">
+                <div class="settings-row-text">
+                  <span class="settings-label">Hidden Sections</span>
+                  <span class="settings-desc">Hide unused sections (e.g. 10th / 12th) from Edit &amp; Index without deleting saved data</span>
+                </div>
+              </div>
+              <div class="blur-group-chips" id="hiddenSectionsChips"></div>
+            </div>
               </div>
             </section>
 
@@ -1456,6 +1549,28 @@
               </div>
               <span class="toggle-switch">
                 <input type="checkbox" id="set_autofillPrompts" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_autofillCustomFields">
+              <div class="settings-row-text">
+                <span class="settings-label">Auto-Match Custom Fields &amp; Sections</span>
+                <span class="settings-desc">Match Custom Field &amp; Custom Section labels automatically against webpage questions</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_autofillCustomFields" />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+
+            <label class="settings-row" for="set_autofillPhoneDigits">
+              <div class="settings-row-text">
+                <span class="settings-label">Strip Country Code When Filling Phone</span>
+                <span class="settings-desc">Always fill national digits (e.g. 9876543210 instead of +91 98765 43210); auto-detects numeric/maxlength/split fields automatically</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="set_autofillPhoneDigits" />
                 <span class="toggle-slider"></span>
               </span>
             </label>
@@ -1682,7 +1797,45 @@
       </div>
     </div>
 
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="cmd-palette-backdrop hidden" id="helpModalBackdrop" role="presentation">
+      <div class="cmd-palette help-modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+        <div class="settings-header help-modal-head">
+          <div>
+            <h2 class="settings-title" id="helpModalTitle">Shortcuts &amp; What's New</h2>
+            <p class="settings-subtitle" id="helpModalVersion">CopyDeck Offline Vault</p>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" id="closeHelpModalBtn">Done</button>
+        </div>
+        <div class="help-modal-body" id="helpModalBody">
+          <div class="help-section">
+            <h3 class="settings-group-title">What's New in v1.2.1</h3>
+            <ul class="help-changelog-list" id="helpModalChangelog">
+              <li>Select dropdowns, radio buttons, checkboxes, and Custom Fields auto-match in Autofill with field highlight &amp; unmatched mapping hints</li>
+              <li>Persistent Chrome Side Panel support &amp; toolbar badge count for due job follow-ups</li>
+              <li>5-second Undo toast, local Restore Snapshots (encrypted when App Lock is on), and Raw Digits phone copy</li>
+              <li>Applied Tracker search, status filter chips, notes, and Kanban Board view</li>
+              <li>Full-mode Search Bar in Edit View, Outreach starters, Hidden Sections, and `?` shortcuts cheatsheet</li>
+            </ul>
+          </div>
+          <div class="help-section">
+            <h3 class="settings-group-title">Keyboard Shortcuts</h3>
+            <div class="settings-card shortcuts-list">
+              <div class="settings-row shortcut-row"><span class="settings-label">Focus Search Bar (Index &amp; Full Edit)</span><kbd class="shortcut-key-pill">/</kbd></div>
+              <div class="settings-row shortcut-row"><span class="settings-label">Command Palette</span><kbd class="shortcut-key-pill">⌘K / Ctrl+K</kbd></div>
+              <div class="settings-row shortcut-row"><span class="settings-label">Quick-Copy Cards 1–9</span><kbd class="shortcut-key-pill">1 – 9</kbd></div>
+              <div class="settings-row shortcut-row"><span class="settings-label">Navigate Cards &amp; Copy</span><kbd class="shortcut-key-pill">↑ / ↓ / Enter</kbd></div>
+              <div class="settings-row shortcut-row"><span class="settings-label">Shortcuts &amp; Release Notes</span><kbd class="shortcut-key-pill">?</kbd></div>
+              <div class="settings-row shortcut-row"><span class="settings-label">Clear Search / Close Modal</span><kbd class="shortcut-key-pill">Esc</kbd></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <span class="toast-text" id="toastText"></span>
+      <button type="button" class="toast-action-btn hidden" id="toastActionBtn"></button>
+    </div>
   </div>
 
   <script src="schema.js"></script>
