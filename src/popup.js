@@ -1223,12 +1223,12 @@
   function getExtensionVersion() {
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest) {
-        return chrome.runtime.getManifest().version || '1.2.1';
+        return chrome.runtime.getManifest().version || '1.3.0';
       }
     } catch {
       // ignore non-extension environments
     }
-    return '1.2.1';
+    return '1.3.0';
   }
 
   async function saveAutoSnapshotIfNonEmpty(label) {

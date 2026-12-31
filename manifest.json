@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CopyDeck — Universal Job Form Index",
   "short_name": "CopyDeck",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Offline-first personal & career vault with a searchable universal index, 1-click autofill, and right-click paste for job forms.",
   "permissions": [
     "storage",
