@@ -856,6 +856,16 @@
             </div>
           </div>
         </section>
+
+        <div class="empty-state hidden" id="editSearchEmptyState">
+          <div class="empty-title" id="editEmptyTitle">No matching edit fields</div>
+          <div class="empty-subtitle" id="editEmptySubtitle">
+            Try another keyword or clear your search filter.
+          </div>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-secondary" id="editClearSearchBtn">Clear Search</button>
+          </div>
+        </div>
       </form>
 
       <section class="json-editor-pane hidden" id="jsonEditorPane" aria-labelledby="jsonEditorTitle">
@@ -1526,6 +1536,69 @@
                 <span class="toggle-slider"></span>
               </span>
             </label>
+              </div>
+
+              <h3 class="settings-group-title" style="margin-top: 8px;">On-Page Form Detection &amp; Suggestions</h3>
+              <div class="settings-card">
+                <div class="settings-row">
+                  <div class="settings-row-text">
+                    <label class="settings-label" for="set_formSuggestMode">Auto-Detect Forms on Pages</label>
+                    <span class="settings-desc">Choose whether CopyDeck watches only chosen job sites or all websites</span>
+                  </div>
+                  <select id="set_formSuggestMode" class="settings-select">
+                    <option value="off">Off (Manual Fill only)</option>
+                    <option value="selected_sites">Selected Sites &amp; ATS Portals</option>
+                    <option value="all_sites">All Websites (Automatic)</option>
+                  </select>
+                </div>
+
+                <label class="settings-row" for="set_suggestBanner">
+                  <div class="settings-row-text">
+                    <span class="settings-label">Floating "Fill with CopyDeck" Bar</span>
+                    <span class="settings-desc">Show compact suggestion pill when a matching form is detected</span>
+                  </div>
+                  <span class="toggle-switch">
+                    <input type="checkbox" id="set_suggestBanner" />
+                    <span class="toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="settings-row" for="set_suggestInlineChip">
+                  <div class="settings-row-text">
+                    <span class="settings-label">Inline Field Focus Chip</span>
+                    <span class="settings-desc">Show quick fill pill next to focused Email, Name, or Link boxes</span>
+                  </div>
+                  <span class="toggle-switch">
+                    <input type="checkbox" id="set_suggestInlineChip" />
+                    <span class="toggle-slider"></span>
+                  </span>
+                </label>
+
+                <div class="settings-row settings-row-stack hidden" id="allowedSuggestRow">
+                  <div class="settings-row-top">
+                    <div class="settings-row-text">
+                      <span class="settings-label">Allowed Sites &amp; ATS Presets</span>
+                      <span class="settings-desc">Toggle ATS portals or grant access to the active webpage tab</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary" id="grantCurrentSiteBtn">+ Current Site</button>
+                  </div>
+                  <div class="rule-item-row suggest-add-row">
+                    <input type="text" id="addSuggestDomainInput" placeholder="e.g. careers.company.com" autocomplete="off" />
+                    <button type="button" class="btn btn-sm btn-secondary" id="addSuggestDomainBtn">Allow Site</button>
+                  </div>
+                  <div class="blur-group-chips" id="atsPresetChips"></div>
+                  <div class="blur-group-chips" id="allowedSuggestList"></div>
+                </div>
+
+                <div class="settings-row settings-row-stack hidden" id="ignoredSuggestRow">
+                  <div class="settings-row-top">
+                    <div class="settings-row-text">
+                      <span class="settings-label">Ignored Websites</span>
+                      <span class="settings-desc">Sites you muted with "Ignore site" (click × to re-enable)</span>
+                    </div>
+                  </div>
+                  <div class="blur-group-chips" id="ignoredSuggestList"></div>
+                </div>
               </div>
 
               <h3 class="settings-group-title" style="margin-top: 8px;">Custom Field Autofill Mappings</h3>

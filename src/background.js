@@ -1,6 +1,7 @@
-importScripts('schema.js', 'crypto.js', 'storage.js');
+importScripts('schema.js', 'crypto.js', 'storage.js', 'autofill.js');
 
 const ROOT_MENU_ID = 'copydeck_root';
+const DETECTOR_SCRIPT_ID = 'copydeck_form_detector';
 
 const MENU_SPECS = [
   { id: 'fullName', title: 'Full Name' },
@@ -165,24 +166,315 @@ async function syncContextMenus() {
   rebuildContextMenus(allowedIds, customFields);
 }
 
+async function syncFormDetectorScripts() {
+  if (
+    typeof chrome === 'undefined' ||
+    !chrome.scripting ||
+    !chrome.scripting.registerContentScripts ||
+    !chrome.permissions ||
+    !chrome.permissions.getAll
+  ) {
+    return;
+  }
+  const Storage = globalThis.MyDataStorage;
+  if (!Storage) return;
+
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [DETECTOR_SCRIPT_ID] });
+  } catch {
+    // Ignore when not registered
+  }
+
+  const settings = await Storage.loadSettings();
+  const mode = settings.formSuggestMode || 'off';
+  if (mode === 'off' || (!settings.suggestBanner && !settings.suggestInlineChip)) {
+    return;
+  }
+
+  const perms = await new Promise((resolve) => {
+    chrome.permissions.getAll((p) => resolve(p || { origins: [] }));
+  });
+  const grantedOrigins = Array.isArray(perms.origins) ? perms.origins : [];
+  const hasAllHttps =
+    grantedOrigins.includes('<all_urls>') ||
+    (grantedOrigins.includes('https://*/*') && grantedOrigins.includes('http://*/*')) ||
+    grantedOrigins.includes('https://*/*');
+
+  let matches = [];
+  if (mode === 'all_sites') {
+    if (hasAllHttps) {
+      matches = ['https://*/*', 'http://*/*'];
+    } else {
+      matches = grantedOrigins.filter((o) => /^https?:\/\//.test(o));
+    }
+  } else if (mode === 'selected_sites') {
+    const allowedHosts = settings.allowedSuggestDomains || [];
+    allowedHosts.forEach((host) => {
+      if (hasAllHttps) {
+        matches.push(`https://${host}/*`, `https://*.${host}/*`, `http://${host}/*`, `http://*.${host}/*`);
+      } else {
+        if (grantedOrigins.some((o) => o === `https://${host}/*` || o === `https://*.${host}/*`)) {
+          matches.push(`https://${host}/*`, `https://*.${host}/*`);
+        }
+        if (grantedOrigins.some((o) => o === `http://${host}/*` || o === `http://*.${host}/*`)) {
+          matches.push(`http://${host}/*`, `http://*.${host}/*`);
+        }
+      }
+    });
+  }
+
+  matches = Array.from(new Set(matches));
+  if (matches.length === 0) return;
+
+  try {
+    await chrome.scripting.registerContentScripts([
+      {
+        id: DETECTOR_SCRIPT_ID,
+        matches,
+        js: ['src/autofill.js', 'src/content_detector.js'],
+        runAt: 'document_idle',
+        allFrames: false
+      }
+    ]);
+  } catch {
+    // Ignore duplicate or invalid match registrations safely
+  }
+}
+
+function isDomainListed(hostname, domainList) {
+  const host = String(hostname || '').toLowerCase();
+  if (!host || !Array.isArray(domainList)) return false;
+  return domainList.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+async function resolveProfileForPage(store, requestedProfileId) {
+  const profiles = (store && Array.isArray(store.profiles) && store.profiles) || [];
+  const chosen =
+    (requestedProfileId && profiles.find((p) => p.id === requestedProfileId)) ||
+    profiles.find((p) => p.id === (store && store.activeProfileId)) ||
+    profiles[0];
+  return chosen || null;
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   syncContextMenus();
+  syncFormDetectorScripts();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   syncContextMenus();
+  syncFormDetectorScripts();
 });
+
+if (typeof chrome !== 'undefined' && chrome.permissions) {
+  if (chrome.permissions.onAdded) {
+    chrome.permissions.onAdded.addListener(() => syncFormDetectorScripts());
+  }
+  if (chrome.permissions.onRemoved) {
+    chrome.permissions.onRemoved.addListener(() => syncFormDetectorScripts());
+  }
+}
 
 if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
   chrome.storage.onChanged.addListener((changes, areaName) => {
     const Storage = globalThis.MyDataStorage;
+    if (!Storage) return;
     if (
       areaName === 'local' &&
-      Storage &&
-      (changes[Storage.SETTINGS_KEY] || changes[Storage.PROFILES_KEY] || changes[Storage.STORAGE_KEY])
+      (changes[Storage.SETTINGS_KEY] ||
+        changes[Storage.PROFILES_KEY] ||
+        changes[Storage.STORAGE_KEY] ||
+        changes[Storage.LOCKED_VAULT_KEY] ||
+        changes[Storage.LOCK_META_KEY])
     ) {
       syncContextMenus();
+      if (changes[Storage.SETTINGS_KEY] || changes[Storage.LOCK_META_KEY]) {
+        syncFormDetectorScripts();
+      }
+    } else if (areaName === 'session' && changes[Storage.SESSION_PASS_KEY]) {
+      syncContextMenus();
     }
+  });
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || typeof msg !== 'object') return false;
+    const Storage = globalThis.MyDataStorage;
+    const Autofill = globalThis.CopyDeckAutofill;
+    const Core = globalThis.MyDataCore;
+    if (!Storage || !Autofill || !Core) return false;
+
+    if (msg.type === 'COPYDECK_FORM_PROBE') {
+      (async () => {
+        const settings = await Storage.loadSettings();
+        const host = Storage.normalizeDomainHost(msg.hostname || '');
+        if (settings.formSuggestMode === 'off' || isDomainListed(host, settings.ignoredSuggestDomains)) {
+          sendResponse({ showBanner: false, showInline: false });
+          return;
+        }
+        if (
+          settings.formSuggestMode === 'selected_sites' &&
+          !isDomainListed(host, settings.allowedSuggestDomains)
+        ) {
+          sendResponse({ showBanner: false, showInline: false });
+          return;
+        }
+
+        const lockStatus = await Storage.getAppLockStatus();
+        if (lockStatus.enabled && !lockStatus.unlocked) {
+          sendResponse({
+            showBanner: Boolean(settings.suggestBanner),
+            showInline: Boolean(settings.suggestInlineChip),
+            locked: true,
+            fillableCount: Array.isArray(msg.matchedKeys) ? msg.matchedKeys.length : 0
+          });
+          return;
+        }
+
+        const [store, context, dateFormat] = await Promise.all([
+          Storage.loadProfilesStore(),
+          Storage.loadContext(),
+          Storage.loadDateFormat()
+        ]);
+        const active = await resolveProfileForPage(store);
+        const values = Autofill.filterAutofillValues(
+          Autofill.buildAutofillValues(active ? active.data : Core.createEmptyProfile(), {
+            ...context,
+            dateFormat
+          }),
+          settings,
+          settings.privacyBlurFields
+        );
+        const matchedKeys = Array.isArray(msg.matchedKeys) ? msg.matchedKeys : [];
+        const fillableCount = matchedKeys.filter((k) => Boolean(values[k])).length;
+
+        sendResponse({
+          showBanner: Boolean(settings.suggestBanner) && fillableCount > 0,
+          showInline: Boolean(settings.suggestInlineChip),
+          locked: false,
+          activeProfileId: active ? active.id : 'default',
+          activeProfileName: active ? active.name : 'Default',
+          profiles: (store.profiles || []).map((p) => ({ id: p.id, name: p.name })),
+          fillableCount
+        });
+      })().catch(() => sendResponse({ showBanner: false, showInline: false }));
+      return true;
+    }
+
+    if (msg.type === 'COPYDECK_IGNORE_HOST') {
+      (async () => {
+        const host = Storage.normalizeDomainHost(msg.hostname || '');
+        if (!host) {
+          sendResponse({ ok: false });
+          return;
+        }
+        const settings = await Storage.loadSettings();
+        const next = Array.from(new Set([...(settings.ignoredSuggestDomains || []), host]));
+        await Storage.saveSettings({ ...settings, ignoredSuggestDomains: next });
+        sendResponse({ ok: true });
+      })().catch(() => sendResponse({ ok: false }));
+      return true;
+    }
+
+    if (msg.type === 'COPYDECK_FILL_FROM_PAGE') {
+      (async () => {
+        if (!sender || !sender.tab || !sender.tab.id) {
+          sendResponse({ filledCount: 0 });
+          return;
+        }
+        const lockStatus = await Storage.getAppLockStatus();
+        if (lockStatus.enabled && !lockStatus.unlocked) {
+          if (chrome.action && chrome.action.openPopup) {
+            chrome.action.openPopup().catch(() => {});
+          }
+          sendResponse({ locked: true, filledCount: 0 });
+          return;
+        }
+        const [store, context, dateFormat, settings] = await Promise.all([
+          Storage.loadProfilesStore(),
+          Storage.loadContext(),
+          Storage.loadDateFormat(),
+          Storage.loadSettings()
+        ]);
+        const chosen = await resolveProfileForPage(store, msg.profileId);
+        const profile = chosen ? chosen.data : Core.createEmptyProfile();
+        const renderCtx = { ...context, dateFormat };
+        let values = Autofill.filterAutofillValues(
+          Autofill.buildAutofillValues(profile, renderCtx),
+          settings,
+          settings.privacyBlurFields
+        );
+        if (msg.singleKey) {
+          values = values[msg.singleKey] ? { [msg.singleKey]: values[msg.singleKey] } : {};
+        }
+        const customRules = msg.singleKey
+          ? []
+          : (settings.autofillMappings || []).map((m) => ({
+              pattern: m.pattern,
+              value: Core.applyTemplate(m.value, renderCtx, profile).trim()
+            }));
+        const rules = Autofill.getSerializableRules();
+        const fillOptions = {
+          overwriteExisting: Boolean(msg.singleKey || settings.autofillOverwrite),
+          customRules
+        };
+        const results = await chrome.scripting.executeScript({
+          target: {
+            tabId: sender.tab.id,
+            frameIds: sender.frameId !== undefined ? [sender.frameId] : undefined
+          },
+          func: Autofill.runPageAutofillInTab,
+          args: [values, rules, fillOptions]
+        });
+        const res = results && results[0] && results[0].result;
+        const filledCount = res && typeof res.filledCount === 'number' ? res.filledCount : 0;
+
+        if (filledCount > 0 && !msg.singleKey && settings.autoLogOnFill) {
+          let company = String(context.company || '').trim();
+          let role = String(context.role || '').trim();
+          const url = sender.tab.url || '';
+          if (!company && url) {
+            try {
+              const extracted = await chrome.scripting.executeScript({
+                target: { tabId: sender.tab.id },
+                func: Autofill.extractJobInfoFromTab
+              });
+              const info = (extracted && extracted[0] && extracted[0].result) || {};
+              company = info.company || new URL(url).hostname.replace(/^www\./, '');
+              if (!role) role = info.role || '';
+            } catch {
+              // ignore extraction failure
+            }
+          }
+          if (company) {
+            const log = await Storage.loadAppliedLog();
+            const nowIso = new Date().toISOString();
+            log.unshift({
+              id: `app-${Date.now().toString(36)}`,
+              company,
+              role,
+              url,
+              profileName: chosen ? chosen.name : 'Default',
+              status: 'Applied',
+              appliedAt: nowIso,
+              followUpDate: '',
+              notes: '',
+              stageHistory: [{ status: 'Applied', at: nowIso }]
+            });
+            await Storage.saveAppliedLog(log);
+          }
+        }
+
+        sendResponse({
+          filledCount,
+          filledLabels: (res && res.filledLabels) || []
+        });
+      })().catch(() => sendResponse({ filledCount: 0 }));
+      return true;
+    }
+
+    return false;
   });
 }
 

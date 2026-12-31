@@ -1204,3 +1204,156 @@ test('Offline workflow features: variants, counters, custom autofill mappings, j
   assert.equal(extracted.role, 'Staff Engineer');
   assert.equal(extracted.company, 'Acme Corp');
 });
+
+test('On-page form detection & site permission settings normalize and filter accurately', async () => {
+  // 1. Domain host normalization & ATS preset availability
+  assert.equal(Storage.normalizeDomainHost('https://www.Boards.Greenhouse.io/company/jobs/1'), 'boards.greenhouse.io');
+  assert.equal(Storage.normalizeDomainHost('jobs.lever.co/acme:443'), 'jobs.lever.co');
+  assert.equal(Storage.normalizeDomainHost('invalid host!!'), '');
+  assert.ok(Array.isArray(Storage.SUGGEST_ATS_PRESETS));
+  assert.ok(Storage.SUGGEST_ATS_PRESETS.includes('docs.google.com'));
+  assert.ok(Storage.SUGGEST_ATS_PRESETS.includes('boards.greenhouse.io'));
+
+  // 2. Settings persistence & sanitization for formSuggestMode & site lists
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+  try {
+    const selectedCfg = await Storage.saveSettings({
+      formSuggestMode: 'selected_sites',
+      suggestBanner: true,
+      suggestInlineChip: false,
+      allowedSuggestDomains: ['https://boards.greenhouse.io/jobs', 'www.docs.google.com', 'boards.greenhouse.io'],
+      ignoredSuggestDomains: ['https://mail.google.com/mail/u/0/#inbox']
+    });
+    assert.equal(selectedCfg.formSuggestMode, 'selected_sites');
+    assert.equal(selectedCfg.suggestBanner, true);
+    assert.equal(selectedCfg.suggestInlineChip, false);
+    assert.deepEqual(selectedCfg.allowedSuggestDomains, ['boards.greenhouse.io', 'docs.google.com']);
+    assert.deepEqual(selectedCfg.ignoredSuggestDomains, ['mail.google.com']);
+
+    const invalidCfg = await Storage.saveSettings({ formSuggestMode: 'bogus_mode' });
+    assert.equal(invalidCfg.formSuggestMode, 'off');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+
+  // 3. Search & login false-positive suppression vs. multi-field form detection
+  const searchResult = Autofill.analyzePageFormSignals([{ type: 'search', name: 'q', id: 'search' }]);
+  assert.equal(searchResult.shouldSuggest, false);
+
+  const loginResult = Autofill.analyzePageFormSignals([
+    { type: 'email', name: 'email' },
+    { type: 'password', name: 'password' }
+  ]);
+  assert.equal(loginResult.shouldSuggest, false);
+
+  const appFormResult = Autofill.analyzePageFormSignals([
+    { type: 'text', name: 'fullName' },
+    { type: 'email', name: 'email' },
+    { type: 'tel', name: 'phone' },
+    { type: 'url', name: 'linkedin' }
+  ]);
+  assert.equal(appFormResult.shouldSuggest, true);
+  assert.equal(appFormResult.matchedKeys.length, 4);
+
+  // 4. Shared filterAutofillValues enforces blur, sensitive, experience, and prompt rules
+  const filtered = Autofill.filterAutofillValues(
+    {
+      fullName: 'Aarav Sharma',
+      mobile: '+91-9999999999',
+      email: 'aarav@example.com',
+      currentCompany: 'Acme',
+      whyJoin: 'Excited about distributed systems'
+    },
+    {
+      skipSensitiveAutofill: true,
+      skipExperienceAutofill: true,
+      privacyBlur: true,
+      respectBlurOnAutofill: true,
+      autofillPrompts: false
+    },
+    ['personal.email']
+  );
+  assert.equal(filtered.fullName, 'Aarav Sharma');
+  assert.equal(filtered.mobile, undefined);
+  assert.equal(filtered.email, undefined);
+  assert.equal(filtered.currentCompany, undefined);
+  assert.equal(filtered.whyJoin, undefined);
+});
+
+test('Storage saveProfile serializes concurrent writes and preserves incrementally added custom section items', async () => {
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+
+  try {
+    // Seed initial multi-profile store so activeProfileId !== 'default' is also tested
+    await Storage.saveProfilesStore({
+      activeProfileId: 'prof-work',
+      profiles: [
+        { id: 'default', name: 'Default', data: Core.createEmptyProfile() },
+        { id: 'prof-work', name: 'Work', data: Core.createEmptyProfile() }
+      ]
+    });
+
+    // Simulate creating a Custom Section and incrementally adding items + concurrent saves
+    const live = await Storage.loadProfile();
+    live.extraSections.push({
+      id: 'sec-pub',
+      title: 'Publications',
+      items: [{ id: 'item-1', label: 'NeurIPS 2026', value: 'Distributed Systems Paper' }]
+    });
+
+    const draft2 = Core.normalizeProfile(live);
+    draft2.extraSections[0].items.push({
+      id: 'item-2',
+      label: 'ICML 2026',
+      value: 'Efficient Inference Paper'
+    });
+    draft2.experiences.push({
+      id: 'exp-new',
+      company: 'Stripe',
+      role: 'Staff Engineer',
+      startDate: '2026-01',
+      endDate: 'Present',
+      location: 'Remote',
+      description: 'Core payments'
+    });
+
+    // Fire overlapping saves; FIFO queue must end with the last queued write intact
+    await Promise.all([Storage.saveProfile(live), Storage.saveProfile(draft2)]);
+
+    const reloadedStore = await Storage.loadProfilesStore();
+    assert.equal(reloadedStore.activeProfileId, 'prof-work');
+    assert.equal(reloadedStore.profiles.length, 2);
+
+    const savedWork = await Storage.loadProfile();
+    assert.equal(savedWork.extraSections.length, 1);
+    assert.equal(savedWork.extraSections[0].title, 'Publications');
+    assert.equal(savedWork.extraSections[0].items.length, 2);
+    assert.equal(savedWork.extraSections[0].items[1].label, 'ICML 2026');
+    assert.equal(savedWork.experiences.length, 1);
+    assert.equal(savedWork.experiences[0].company, 'Stripe');
+
+    // Verify all custom section items are indexed and searchable in Universal Index
+    const entries = Core.buildUniversalIndex(savedWork, { company: 'Stripe', role: 'SWE' });
+    const customCard = entries.find((e) => e.id === 'extraSection.sec-pub');
+    assert.ok(customCard);
+    assert.equal(customCard.category, 'custom');
+    assert.equal(customCard.subItems.length, 2);
+    assert.equal(customCard.subItems[0].value, 'Distributed Systems Paper');
+    assert.equal(customCard.subItems[1].value, 'Efficient Inference Paper');
+    assert.equal(Core.filterIndexEntries(entries, 'ICML', 'custom').length, 1);
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});

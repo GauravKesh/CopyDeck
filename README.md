@@ -88,8 +88,9 @@ CopyDeck is an offline-first Chrome extension (Manifest V3) that stores your per
 - Click the **Open in full browser tab (`↗`)** icon to edit or browse comfortably in a dedicated tab.
 - Click the **Expand** icon in full-tab mode to switch into a wide multi-column grid layout with a sticky frosted search header & category bar — clamping ultra-long descriptions (`Show full text`) to keep columns balanced.
 
-### 3. Smart Autofill, Custom Mappings & Right-Click Menu
+### 3. Smart Autofill, On-Page Suggestions & Right-Click Menu
 - **Autofill (`Wand` icon)**: Scans the active webpage tab and fills matching inputs (name, email, phone, DOB, address, LinkedIn, GitHub, portfolio, college/degree/branch/CGPA, current company/role, skills, and tailored prompt answers). Supports `<label>`, `placeholder`, `name`/`id`, and Google Forms `aria-labelledby` / headings while always skipping hidden and password fields.
+- **On-Page "Fill with CopyDeck" Suggestions (User-Controlled)**: Optionally detect job/application forms automatically on web pages and display a floating bottom-right **"Fill with CopyDeck"** bar (with profile switcher, **Ignore site**, and dismiss) plus an inline focus chip next to matching inputs. Choose between **Off**, **Selected Sites & ATS Portals Only** (1-click presets like Google Forms, Greenhouse, Lever, Workday, Ashby, SmartRecruiters, LinkedIn, Indeed, Wellfound, or custom domains), or **All Websites** — backed by Chrome `optional_host_permissions` so zero broad website access is requested unless you opt in.
 - **Custom Field Mappings & Website Profile Rules**: Configure portal-specific keyword mappings (e.g. `"work authorization"` → `"Authorized to work"`) and domain-based profile auto-switching (e.g. `greenhouse.io` → `Backend`) inside **Settings → Autofill Behavior**.
 - **Customizable Right-Click Paste**: Right-click any editable box → **CopyDeck — Paste Field** → pick standard fields or up to 8 active Custom Fields. Choose which fields appear in the menu under **Settings → Privacy & Security**.
 
